@@ -1258,15 +1258,10 @@ mod copy {
                 // (The card's buffer kept while the picture's size is; a new one gets every row.)
                 if d.card.as_ref().is_none_or(|c| c.1 != dims) {
                     d.last = None;
-                    d.card = crate::heaps::buffer(
-                        &host.device,
-                        crate::heaps::Kind::Card,
-                        crate::hostmem::Pool::Upload,
-                        pitch * u64::from(picture.height),
-                        D3D12_RESOURCE_STATE_COMMON,
-                        D3D12_RESOURCE_FLAG_NONE,
-                    )
-                    .map(|b| (b, dims));
+                    // (Its own allocation, as large as the picture: it is made seldom, and a piece
+                    // of `crate::heaps` could bring a whole heap of its own with it.)
+                    let bytes = pitch * u64::from(picture.height);
+                    d.card = host.uav_buffer(crate::hostmem::Pool::Upload, bytes).map(|b| (b, dims));
                 }
                 let (first, end) = match &d.last {
                     Some(before) => changed_rows(before, rgba, picture.width as usize),
