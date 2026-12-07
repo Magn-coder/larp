@@ -1326,6 +1326,8 @@ mod copy {
             }
             d.blend = false;
             d.last = None;
+            // (Only the blended path reads the card's buffer: the lists that did still hold theirs.)
+            d.card = None;
             // (A painted picture's rows without their alpha, only here where it is not blended.)
             if picture.pixels.is_empty()
                 && let Some(rgba) = &picture.rgba
