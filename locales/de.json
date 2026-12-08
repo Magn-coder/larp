@@ -125,6 +125,7 @@
         "look.keys.ctx.land": "Land vehicles and boats",
         "look.keys.ctx.melee": "Melee",
         "look.keys.ctx.swim": "Swimming",
+        "look.keys.reset": "Setzt alle Tasten zurück, ebenso Mausempfindlichkeit, Invertierung und Fahrzeugkamera-Zentrierung.",
         "look.keys.scheme.classic": "Classic",
         "look.keys.scheme.default": "Default",
         "look.keys.scheme.left": "Left-handed",

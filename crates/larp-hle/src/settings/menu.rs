@@ -497,7 +497,6 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
             s.menu.open = true;
             super::set_menu_open(true);
             s.menu.swallow = None;
-            super::look::marquee_restart();
             show(s);
         }
         return true;
@@ -530,12 +529,9 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
     }
     if act != 0 {
         act_on(s, act);
-        super::look::marquee_restart();
         if s.menu.open {
             show(s);
         }
-    } else if super::look::marquee_due() {
-        show(s);
     }
     true
 }

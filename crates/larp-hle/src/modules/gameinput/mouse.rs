@@ -1438,6 +1438,25 @@ pub(crate) fn clear_control(control_key: &str) -> Result<PathBuf, String> {
     })
 }
 
+/// One control back to its Classic default.
+pub(crate) fn reset_control(control_key: &str) -> Result<PathBuf, String> {
+    let meta = CONTROLS
+        .iter()
+        .find(|m| m.key == control_key)
+        .ok_or_else(|| format!("unknown control: {control_key}"))?;
+    let preset = Profile::Classic.preset().iter().find(|p| p.0 == meta.key);
+    mutate_and_save(|s| {
+        let names: Vec<&str> = meta.aliases.iter().copied().chain([meta.key]).collect();
+        s.entries.retain(|k, _| !names.contains(&k.as_str()));
+        s.raw_text = remove_ini_keys(&s.raw_text, &names);
+        if let Some(&(_, v)) = preset {
+            s.entries.insert(meta.key.to_owned(), v.to_owned());
+            s.raw_text = upsert_ini_key(&s.raw_text, meta.key, &[], v);
+        }
+        mark_custom(s);
+    })
+}
+
 /// The key text of a control as the F10 Controls tab has it now, for the
 /// settings export: key names joined by `, `, or `none` when unbound.
 pub(crate) fn binding_text(control_key: &str) -> Option<String> {

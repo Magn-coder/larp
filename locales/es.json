@@ -123,6 +123,7 @@
         "look.keys.ctx.land": "Vehículos terrestres y embarcaciones",
         "look.keys.ctx.melee": "Cuerpo a cuerpo",
         "look.keys.ctx.swim": "A nado",
+        "look.keys.reset": "Devuelve todas las teclas a su valor de fábrica, y también la sensibilidad y la inversión del ratón y el centrado de la cámara del vehículo.",
         "look.keys.scheme.classic": "Clásico",
         "look.keys.scheme.default": "Por defecto",
         "look.keys.scheme.left": "Para zurdos",

@@ -122,6 +122,7 @@
         "look.keys.ctx.land": "Land vehicles and boats",
         "look.keys.ctx.melee": "Melee",
         "look.keys.ctx.swim": "Swimming",
+        "look.keys.reset": "Tüm tuşları, ayrıca fare hassasiyetini, ters çevirmeyi ve araç kamerası ortalamayı sıfırlar.",
         "look.keys.scheme.classic": "Classic",
         "look.keys.scheme.default": "Default",
         "look.keys.scheme.left": "Left-handed",

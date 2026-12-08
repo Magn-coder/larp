@@ -124,6 +124,7 @@
         "look.keys.ctx.land": "Land vehicles and boats",
         "look.keys.ctx.melee": "Melee",
         "look.keys.ctx.swim": "Swimming",
+        "look.keys.reset": "將所有按鍵恢復預設，同時重設滑鼠靈敏度、反轉和載具視角回正。",
         "look.keys.scheme.classic": "Classic",
         "look.keys.scheme.default": "Default",
         "look.keys.scheme.left": "Left-handed",

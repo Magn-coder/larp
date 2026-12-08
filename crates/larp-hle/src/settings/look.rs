@@ -69,10 +69,10 @@ pub(super) enum Item {
     Context(usize),
 }
 
-/// The keys tab's pad layouts, as the title names them.
+/// The keys tab's pad layouts.
 const SCHEMES: [&str; 3] = ["look.keys.scheme.default", "look.keys.scheme.classic", "look.keys.scheme.left"];
 
-/// The keys tab's previews, as the title names them.
+/// The keys tab's previews.
 const CONTEXTS: [&str; 8] = [
     "look.keys.ctx.foot",
     "look.keys.ctx.aim",
@@ -84,40 +84,26 @@ const CONTEXTS: [&str; 8] = [
     "look.keys.ctx.chute",
 ];
 
-/// A control's mark beside its action, as the title draws it.
-#[derive(Clone, Copy, PartialEq)]
-enum Mark {
-    Boxed(&'static str),
-    Round(&'static str),
-    View,
-    Menu,
-    Pad(u8),
-    Triangle,
-    Square,
-    Circle,
-    Cross,
-}
-
 /// The pad's slots, left column then right: mark, `controls.ini` key, place and size in [`PAD_PATH`].
-const SLOTS: [(Mark, &str, (f32, f32), (f32, f32)); 18] = [
-    (Mark::View, "view", (249.0, 212.0), (16.0, 0.0)),
-    (Mark::Boxed("L1"), "weapon_wheel", (125.0, 84.0), (90.0, 12.0)),
-    (Mark::Boxed("L2"), "aim_key", (118.0, 54.0), (60.0, 24.0)),
-    (Mark::Pad(0), "dpad_up", (217.0, 281.0), (26.0, 26.0)),
-    (Mark::Pad(1), "dpad_left", (191.0, 307.0), (26.0, 26.0)),
-    (Mark::Pad(2), "dpad_down", (217.0, 333.0), (26.0, 26.0)),
-    (Mark::Pad(3), "dpad_right", (243.0, 307.0), (26.0, 26.0)),
-    (Mark::Round("L3"), "crouch", (142.0, 211.0), (49.0, 0.0)),
-    (Mark::Round("L"), "move", (142.0, 211.0), (49.0, 0.0)),
-    (Mark::Menu, "menu", (332.0, 212.0), (16.0, 0.0)),
-    (Mark::Boxed("R1"), "cover", (455.0, 84.0), (90.0, 12.0)),
-    (Mark::Boxed("R2"), "shoot_key", (462.0, 54.0), (60.0, 24.0)),
-    (Mark::Triangle, "enter_vehicle", (438.0, 174.0), (25.0, 0.0)),
-    (Mark::Square, "jump", (400.0, 212.0), (25.0, 0.0)),
-    (Mark::Circle, "reload", (479.0, 212.0), (25.0, 0.0)),
-    (Mark::Cross, "sprint", (438.0, 252.0), (25.0, 0.0)),
-    (Mark::Round("R3"), "look_behind", (365.0, 301.0), (49.0, 0.0)),
-    (Mark::Round("R"), "", (365.0, 301.0), (49.0, 0.0)),
+const SLOTS: [(&str, &str, (f32, f32), (f32, f32)); 18] = [
+    ("⧉", "view", (249.0, 212.0), (16.0, 0.0)),
+    ("L1", "weapon_wheel", (125.0, 84.0), (90.0, 12.0)),
+    ("L2", "aim_key", (118.0, 54.0), (60.0, 24.0)),
+    ("↑", "dpad_up", (217.0, 281.0), (26.0, 26.0)),
+    ("←", "dpad_left", (191.0, 307.0), (26.0, 26.0)),
+    ("↓", "dpad_down", (217.0, 333.0), (26.0, 26.0)),
+    ("→", "dpad_right", (243.0, 307.0), (26.0, 26.0)),
+    ("L3", "crouch", (142.0, 211.0), (49.0, 0.0)),
+    ("L", "move", (142.0, 211.0), (49.0, 0.0)),
+    ("≡", "menu", (332.0, 212.0), (16.0, 0.0)),
+    ("R1", "cover", (455.0, 84.0), (90.0, 12.0)),
+    ("R2", "shoot_key", (462.0, 54.0), (60.0, 24.0)),
+    ("△", "enter_vehicle", (438.0, 174.0), (25.0, 0.0)),
+    ("□", "jump", (400.0, 212.0), (25.0, 0.0)),
+    ("○", "reload", (479.0, 212.0), (25.0, 0.0)),
+    ("✕", "sprint", (438.0, 252.0), (25.0, 0.0)),
+    ("R3", "look_behind", (365.0, 301.0), (49.0, 0.0)),
+    ("R", "", (365.0, 301.0), (49.0, 0.0)),
 ];
 
 /// What each slot does in each preview, in the Default layout ("": nothing).
@@ -176,6 +162,11 @@ fn action(scheme: usize, ctx: usize, slot: usize) -> &'static str {
     };
     let classic = CLASSIC.iter().find(|c| scheme == 1 && c.0 == ctx && c.1 == slot);
     classic.map_or(ACTIONS[ctx][slot], |c| c.2)
+}
+
+/// Whether a mark is a shoulder, drawn boxed.
+fn boxed(mark: &str) -> bool {
+    matches!(mark, "L1" | "L2" | "R1" | "R2")
 }
 
 /// The keyboard's key text of `slot`.
@@ -458,6 +449,10 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                     menu::change(s, o, None);
                 }
             }
+            if list.contains(&Item::Scheme) {
+                s.menu.look.keys_scheme = 0;
+                s.menu.note = mouse::reset_defaults().err();
+            }
             s.menu.look.ask_reset = false;
         } else if act & BACK != 0 {
             s.menu.look.ask_reset = false;
@@ -493,6 +488,15 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             && let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == SLOTS[k].1)
         {
             menu::start_rebind(s, c);
+        } else if act & RESET != 0 {
+            let keys: &[&str] = match SLOTS[k].1 {
+                "move" => &["move_up", "move_left", "move_down", "move_right"],
+                "" => &[],
+                ref one => std::slice::from_ref(one),
+            };
+            s.menu.note = keys.iter().filter_map(|key| mouse::reset_control(key).err()).next();
+        } else if act & RESET_ALL != 0 {
+            s.menu.look.ask_reset = true;
         } else if act & BACK != 0 {
             s.menu.look.keys_at = None;
         }
@@ -1099,7 +1103,7 @@ fn view(s: &State) -> View {
                 (upper(t("look.foot.back"), chinese), 'B'),
             ],
             reset_title: upper(t("look.reset.title"), chinese),
-            reset_text: t("look.reset.text").to_owned(),
+            reset_text: t(if tabs[tab].name == "look.tab.keys" { "look.keys.reset" } else { "look.reset.text" }).to_owned(),
             yes: upper(t("look.reset.yes"), chinese),
             no: upper(t("look.reset.no"), chinese),
         },
@@ -1271,57 +1275,6 @@ unsafe extern "system" {
     fn TextOutW(hdc: *mut c_void, x: i32, y: i32, text: *const u16, count: i32) -> i32;
     fn GetTextExtentPoint32W(hdc: *mut c_void, text: *const u16, count: i32, size: *mut GdiSize) -> i32;
     fn GdiFlush() -> i32;
-    fn IntersectClipRect(hdc: *mut c_void, left: i32, top: i32, right: i32, bottom: i32) -> i32;
-    fn SelectClipRgn(hdc: *mut c_void, rgn: *mut c_void) -> i32;
-}
-
-/// When long texts started scrolling.
-static MARQUEE_START: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-/// Whether a text is scrolling.
-pub(super) static MARQUEE_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Seconds since the scrolling started.
-fn marquee_secs() -> f32 {
-    MARQUEE_START.lock().map_or(0.0, |g| g.map_or(0.0, |t| t.elapsed().as_secs_f32()))
-}
-
-/// Whether to show the menu again to move a text.
-pub(super) fn marquee_due() -> bool {
-    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-    if !MARQUEE_ON.load(std::sync::atomic::Ordering::Relaxed) {
-        return false;
-    }
-    let Ok(mut last) = LAST.lock() else {
-        return false;
-    };
-    let now = std::time::Instant::now();
-    if last.is_some_and(|t| now - t < std::time::Duration::from_millis(66)) {
-        return false;
-    }
-    *last = Some(now);
-    true
-}
-
-/// Restarts long texts' scrolling.
-pub(super) fn marquee_restart() {
-    if let Ok(mut g) = MARQUEE_START.lock() {
-        *g = Some(std::time::Instant::now());
-    }
-}
-
-/// How far a text `over` too wide is moved left after `secs`, back and forth.
-fn marquee_shift(over: f32, secs: f32, speed: f32) -> f32 {
-    let (rest, travel) = (1.5, over / speed);
-    let t = secs % (2.0 * (rest + travel));
-    if t < rest {
-        0.0
-    } else if t < rest + travel {
-        (t - rest) * speed
-    } else if t < 2.0 * rest + travel {
-        over
-    } else {
-        over - (t - 2.0 * rest - travel) * speed
-    }
 }
 
 const TRANSPARENT: i32 = 1;
@@ -1428,19 +1381,16 @@ impl Canvas {
         self.text(right - w, mid, text, font, rgb);
     }
 
-    /// `text` in `room`, moving back and forth if wider (true if so).
     #[allow(clippy::too_many_arguments)]
-    fn marquee(&mut self, x: f32, mid: f32, room: f32, text: &str, font: Font, rgb: Rgb, secs: f32, speed: f32) -> bool {
-        let over = self.width(text, font) - room;
-        if over <= 0.0 {
-            self.text(x, mid, text, font, rgb);
-            return false;
+    /// `text` in `room`, on two lines if wider; `right`: ending at `x`.
+    fn two_lines(&mut self, x: f32, mid: f32, room: f32, text: &str, font: Font, rgb: Rgb, right: bool) {
+        let lines = if self.width(text, font) > room { self.wrap(&text.replace('/', "/ "), font, room) } else { vec![text.to_owned()] };
+        let step = font.1 as f32 * 1.1;
+        let top = mid - step * (lines.len().min(2) - 1) as f32 / 2.0;
+        for (i, line) in lines.iter().take(2).enumerate() {
+            let left = if right { x - self.width(line, font) } else { x };
+            self.text(left, top + step * i as f32, line, font, rgb);
         }
-        let h = font.1 as f32;
-        unsafe { IntersectClipRect(self.dc, x as i32, (mid - h) as i32, (x + room) as i32, (mid + h) as i32) };
-        self.text(x - marquee_shift(over, secs, speed), mid, text, font, rgb);
-        unsafe { SelectClipRgn(self.dc, std::ptr::null_mut()) };
-        true
     }
 
     /// `text` cut with "…" to fit `room`.
@@ -1637,70 +1587,37 @@ impl Geo {
     }
 }
 
-/// The pad's outline, an SVG path (a 580 x 580 box): body, sticks, D-pad and buttons.
-const PAD_PATH: &str = "\n    M505.8,151.7c-16.3-10.4-4.5-16.3-21.4-29.2c-16.8-12.9-85.1-34.6-97-24.7s-25.2,11.9-25.2,11.9h-72.1h-0.1h-72.1c0,0-13.4-2-25.2-11.9\n    c-11.9-9.9-80.2,11.9-97,24.7c-16.8,12.9-5.1,18.8-21.4,29.2C58,162.1,15.5,305.6,15.5,305.6s-55.4,159.8,43.5,179.1\n    c0,0,24.2-15.3,45-40.1c20.8-24.7,61.4-59.9,83.1-60.4c21.3-0.5,99.4-0,102.8,0l0,0c0,0,0,0,0.1,0c0,0,0.1,0,0.1,0\n    l0,0c3.4-0,81.5-0.5,102.8,0c21.8,0.5,62.3,35.6,83.1,60.4s45,40.1,45,40.1c99-19.3,43.5-179.1,43.5-179.1S522,162.1,505.8,151.7\n    zM438,149.1c13.7,0,24.9,11.2,24.9,24.9c0,13.7-11.2,24.9-24.9,24.9s-24.9-11.2-24.9-24.9S424.3,149.1,438,149.1zM399.9,187.2\n    c13.7,0,24.9,11.2,24.9,24.9s-11.2,24.9-24.9,24.9c-13.7,0-24.9-11.2-24.9-24.9S386.2,187.2,399.9,187.2zM332.1,196.2\n    c8.8,0,15.9,7.1,15.9,15.9s-7.1,15.9-15.9,15.9s-15.9-7.1-15.9-15.9S323.4,196.2,332.1,196.2zM93.1,211.1c0-27.1,22-49.1,49.1-49.1\n    c27.1,0,49.1,22,49.1,49.1c0,27.1-22,49.1-49.1,49.1C115.1,260.2,93.1,238.2,93.1,211.1zM256.4,317.6c0,1.7-1.4,3.1-3.1,3.1\n    h-22.4v22.5c0,1.7-1.4,3.1-3.1,3.1h-24.2c-1.7,0-3.1-1.4-3.1-3.1v-22.5h-22.4c-1.7,0-3.1-1.4-3.1-3.1v-24.2c0-1.7,1.4-3.1,3.1-3.1\n    h22.4v-22.5c0-1.7,1.4-3.1,3.1-3.1h24.2c1.7,0,3.1,1.4,3.1,3.1v22.5h22.4c1.7,0,3.1,1.4,3.1,3.1V317.6zM249,228c-8.8,0-15.9-7.1-15.9-15.9\n    s7.1-15.9,15.9-15.9s15.9,7.1,15.9,15.9S257.8,228,249,228zM290,178c-16.5,0-29.8-13.4-29.8-29.8c0-16.5,13.4-29.8,29.8-29.8\n    c16.4,0,29.8,13.4,29.8,29.8C319.9,164.7,306.5,178,290,178zM365.3,349.7c-27.1,0-49.1-22-49.1-49.1c0-27.1,22-49.1,49.1-49.1\n    c27.1,0,49.1,22,49.1,49.1C414.4,327.7,392.4,349.7,365.3,349.7zM438,277.1c-13.7,0-24.9-11.2-24.9-24.9s11.2-24.9,24.9-24.9\n    s24.9,11.2,24.9,24.9S451.8,277.1,438,277.1zM479.1,237c-13.7,0-24.9-11.2-24.9-24.9c0-13.7,11.2-24.9,24.9-24.9c13.7,0,24.9,11.2,24.9,24.9\n    C504,225.8,492.8,237,479.1,237z";
+/// The pad's outline (580 x 580 box), `;` between shapes: a start point, then three a curve.
+const PAD_PATH: &str = "\
+    506 152 490 141 501 135 484 122 468 110 399 88 387 98 376 108 362 110 362 110 362 110 290 110 290 110 290 110 290 110 290 110 290 110 \
+    218 110 218 110 218 110 204 108 193 98 181 88 113 110 96 122 79 135 91 141 74 152 58 162 16 306 16 306 16 306 -40 465 59 485 59 485 83 469 \
+    104 445 125 420 165 385 187 384 208 384 286 384 290 384 290 384 290 384 290 384 290 384 290 384 290 384 290 384 290 384 290 384 290 384 \
+    290 384 290 384 294 384 372 384 393 384 415 385 455 420 476 445 497 469 521 485 521 485 620 465 564 306 564 306 564 306 522 162 506 152 ; \
+    438 149 452 149 463 160 463 174 463 188 452 199 438 199 424 199 413 188 413 174 413 160 424 149 438 149 ; 400 187 414 187 425 198 425 212 \
+    425 226 414 237 400 237 386 237 375 226 375 212 375 198 386 187 400 187 ; 332 196 341 196 348 203 348 212 348 221 341 228 332 228 323 228 \
+    316 221 316 212 316 203 323 196 332 196 ; 93 211 93 184 115 162 142 162 169 162 191 184 191 211 191 238 169 260 142 260 115 260 93 238 \
+    93 211 ; 256 318 256 319 255 321 253 321 253 321 231 321 231 321 231 321 231 343 231 343 231 345 229 346 228 346 228 346 204 346 204 346 \
+    202 346 200 345 200 343 200 343 200 321 200 321 200 321 178 321 178 321 176 321 175 319 175 318 175 318 175 293 175 293 175 292 176 290 \
+    178 290 178 290 200 290 200 290 200 290 200 268 200 268 200 266 202 265 204 265 204 265 228 265 228 265 229 265 231 266 231 268 231 268 \
+    231 290 231 290 231 290 253 290 253 290 255 290 256 292 256 293 256 293 256 318 256 318 ; 249 228 240 228 233 221 233 212 233 203 240 196 \
+    249 196 258 196 265 203 265 212 265 221 258 228 249 228 ; 290 178 274 178 260 165 260 148 260 132 274 118 290 118 306 118 320 132 320 148 \
+    320 165 306 178 290 178 ; 365 350 338 350 316 328 316 301 316 273 338 251 365 251 392 251 414 274 414 301 414 328 392 350 365 350 ; 438 277 \
+    424 277 413 266 413 252 413 238 424 227 438 227 452 227 463 238 463 252 463 266 452 277 438 277 ; 479 237 465 237 454 226 454 212 454 198 \
+    465 187 479 187 493 187 504 198 504 212 504 226 493 237 479 237";
 
-/// The lines of an SVG path of M, L, H, V, C, S and Z (either case), curves cut in 8.
-fn svg_lines(d: &str) -> Vec<((f32, f32), (f32, f32))> {
-    let (mut out, mut cur, mut start, mut ctrl) = (Vec::new(), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0));
-    let mut parts: Vec<(char, Vec<f32>)> = Vec::new();
-    let mut num = String::new();
-    for ch in d.chars().chain([' ']) {
-        if !(ch.is_ascii_digit() || ch == '.') && !num.is_empty() {
-            if let Some(p) = parts.last_mut() {
-                p.1.push(num.parse().unwrap_or(0.0));
-            }
-            num.clear();
-        }
-        match ch {
-            'A'..='Z' | 'a'..='z' => parts.push((ch, Vec::new())),
-            '-' | '0'..='9' | '.' => num.push(ch),
-            _ => {}
-        }
-    }
-    for (cmd, args) in parts {
-        let up = cmd.to_ascii_uppercase();
-        let n = match up {
-            'C' => 6,
-            'S' => 4,
-            'H' | 'V' => 1,
-            'Z' => 0,
-            _ => 2,
-        };
-        if n == 0 {
-            out.push((cur, start));
-            cur = start;
-            continue;
-        }
-        for (k, a) in args.chunks(n).enumerate() {
-            let o = if cmd.is_ascii_lowercase() { cur } else { (0.0, 0.0) };
-            let at = |i: usize| (o.0 + a[i], o.1 + a[i + 1]);
-            let (c1, c2, end) = match up {
-                'H' => ((0.0, 0.0), (0.0, 0.0), (o.0 + a[0], cur.1)),
-                'V' => ((0.0, 0.0), (0.0, 0.0), (cur.0, (if cmd == 'v' { cur.1 } else { 0.0 }) + a[0])),
-                'C' => (at(0), at(2), at(4)),
-                'S' => ((2.0 * cur.0 - ctrl.0, 2.0 * cur.1 - ctrl.1), at(0), at(2)),
-                _ => ((0.0, 0.0), (0.0, 0.0), at(0)),
+/// [`PAD_PATH`] as straight lines, each curve cut in 8.
+fn pad_lines() -> Vec<((f32, f32), (f32, f32))> {
+    let mut out = Vec::new();
+    for shape in PAD_PATH.split(';') {
+        let n: Vec<f32> = shape.split_whitespace().filter_map(|w| w.parse().ok()).collect();
+        let p: Vec<(f32, f32)> = n.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+        for c in (0..p.len().saturating_sub(3)).step_by(3) {
+            let at = |j: usize| {
+                let (u, v) = (j as f32 / 8.0, 1.0 - j as f32 / 8.0);
+                let w = [v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u];
+                (0..4).fold((0.0, 0.0), |q, i| (q.0 + w[i] * p[c + i].0, q.1 + w[i] * p[c + i].1))
             };
-            if up == 'M' && k == 0 {
-                start = end;
-            } else if matches!(up, 'C' | 'S') {
-                let mut last = cur;
-                for j in 1..=8 {
-                    let (u, v) = (j as f32 / 8.0, 1.0 - j as f32 / 8.0);
-                    let b = |p0: f32, p1: f32, p2: f32, p3: f32| v * v * v * p0 + 3.0 * v * v * u * p1 + 3.0 * v * u * u * p2 + u * u * u * p3;
-                    let q = (b(cur.0, c1.0, c2.0, end.0), b(cur.1, c1.1, c2.1, end.1));
-                    out.push((last, q));
-                    last = q;
-                }
-                ctrl = c2;
-            } else {
-                out.push((cur, end));
-            }
-            if !matches!(up, 'C' | 'S') {
-                ctrl = end;
-            }
-            cur = end;
+            out.extend((0..8).map(|j| (at(j), at(j + 1))));
         }
     }
     out
@@ -1712,7 +1629,7 @@ fn draw_pad(c: &mut Canvas, geo: Geo, k: &Keys) {
     let (cx, cy) = (geo.x(1296.0), geo.y(530.0));
     let p = |(x, y): (f32, f32)| (cx + (x - 290.0) * s, cy + (y - 291.0) * s);
     let t = (1.4 * s / 0.78).max(1.0);
-    for (a, b) in svg_lines(PAD_PATH) {
+    for (a, b) in pad_lines() {
         let ((x0, y0), (x1, y1)) = (p(a), p(b));
         let (dx, dy) = (x1 - x0, y1 - y0);
         let l = (dx * dx + dy * dy).max(1e-6);
@@ -1728,21 +1645,19 @@ fn draw_pad(c: &mut Canvas, geo: Geo, k: &Keys) {
             if on {
                 c.disc(mx, my, a * s, PINK);
             }
-        } else if on || matches!(mark, Mark::Boxed(_)) {
-            let (hw, hh, r) = (a * s / 2.0, b * s / 2.0, if matches!(mark, Mark::Boxed(_)) { b * s / 2.0 } else { 3.0 * s });
-            let solid = on;
+        } else if on || boxed(mark) {
+            let (hw, hh, r) = (a * s / 2.0, b * s / 2.0, if boxed(mark) { b * s / 2.0 } else { 3.0 * s });
             c.shape((mx - hw - t, my - hh - t, mx + hw + t, my + hh + t), if on { PINK } else { WHITE }, 1.0, true, move |px, py| {
                 let (qx, qy) = ((px - mx).abs() - hw + r, (py - my).abs() - hh + r);
                 let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
-                if solid { d } else { d.abs() - t / 2.0 }
+                if on { d } else { d.abs() - t / 2.0 }
             });
         }
     }
 }
 
 /// The keys tab right of the list: title, pad, actions and keys.
-fn paint_keys(c: &mut Canvas, geo: Geo, k: &Keys, head: Font, label: Font, line_t: f32, secs: f32) -> bool {
-    let mut moving = false;
+fn paint_keys(c: &mut Canvas, geo: Geo, k: &Keys, head: Font, label: Font, line_t: f32) {
     let cx = geo.x(1296.0);
     let tw = c.width(&k.title, head);
     c.text(cx - tw / 2.0, geo.y(206.0), &k.title, head, WHITE);
@@ -1766,34 +1681,19 @@ fn paint_keys(c: &mut Canvas, geo: Geo, k: &Keys, head: Font, label: Font, line_
             let (mid, ink) = (geo.y(y), if k.at == Some(i) { PINK } else { WHITE });
             let mx = geo.x(if col == 0 { 960.0 } else { 1632.0 });
             cap(c, geo.x(if col == 0 { 1032.0 } else { 1560.0 }), mid, key);
-            let mark = match SLOTS[i].0 {
-                Mark::Boxed(n) => {
-                    let nw = c.width(n, small);
-                    c.rect(mx - geo.s(20.0), mid - geo.s(13.0), mx + geo.s(20.0), mid + geo.s(13.0), WHITE, 1.0, true);
-                    c.text(mx - nw / 2.0, mid, n, small, INK);
-                    ""
-                }
-                Mark::Round(n) => n,
-                Mark::View => "⧉",
-                Mark::Menu => "≡",
-                Mark::Pad(d) => ["↑", "←", "↓", "→"][d as usize],
-                Mark::Triangle => "△",
-                Mark::Square => "□",
-                Mark::Circle => "○",
-                Mark::Cross => "✕",
-            };
-            if !mark.is_empty() {
+            let (mark, ring) = (SLOTS[i].0, !boxed(SLOTS[i].0));
+            if ring {
                 c.ring(mx, mid, geo.s(16.0), geo.s(1.5), WHITE);
-                let nw = c.width(mark, small);
-                c.text(mx - nw / 2.0, mid, mark, small, WHITE);
+            } else {
+                c.rect(mx - geo.s(20.0), mid - geo.s(13.0), mx + geo.s(20.0), mid + geo.s(13.0), WHITE, 1.0, true);
             }
-            let (room, speed) = (geo.s(if col == 0 { 380.0 } else { 1905.0 - 1659.0 }), geo.s(60.0));
-            let x0 = if col == 0 { geo.x(933.0) - c.width(act, label).min(room) } else { geo.x(1659.0) };
-            moving |= c.marquee(x0, mid, room, act, label, ink, secs, speed);
+            let nw = c.width(mark, small);
+            c.text(mx - nw / 2.0, mid, mark, small, if ring { WHITE } else { INK });
+            let (x, room) = if col == 0 { (933.0, 380.0) } else { (1659.0, 1905.0 - 1659.0) };
+            c.two_lines(geo.x(x), mid, geo.s(room), act, label, ink, col == 0);
             y += 68.4;
         }
     }
-    moving
 }
 
 /// A row's control at the right of the list, its middle at `mid`.
@@ -1825,13 +1725,7 @@ fn draw_control(
         Control::Switch(on) => {
             // The word, then the switch at the right.
             let (x, wd, ht) = (geo.x(arrow_right - 50.0), geo.s(61.0), geo.s(28.0));
-            let track = if on {
-                PINK
-            } else if picked {
-                (0xB9, 0xA6, 0xBE)
-            } else {
-                (0x8F, 0x7B, 0x96)
-            };
+            let track = if on { PINK } else if picked { (0xB9, 0xA6, 0xBE) } else { (0x8F, 0x7B, 0x96) };
             c.capsule(x, mid - ht / 2.0, wd, ht, track);
             let r = ht / 2.0 - geo.s(3.0);
             let cx = if on { x + wd - ht / 2.0 } else { x + ht / 2.0 };
@@ -2044,7 +1938,6 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
     }
     scroll = scroll.clamp(0.0, (content_end - bottom).max(0.0));
     let narrow = v.keys.is_some();
-    let (secs, mut moving) = (marquee_secs(), false);
     let (lx0, lx1): (f32, f32) = (33.0, if narrow { 520.0 } else { 970.0 });
     let arrow_right = if narrow { 480.0 } else { 925.0 };
     let yes_no = (t("menu.choice.on"), t("menu.choice.off"));
@@ -2078,9 +1971,13 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
                 if *pending {
                     c.disc(geo.x(lx0 + 7.0), mid, geo.s(3.5), PINK);
                 }
-                let room = geo.s(if narrow { arrow_right - 46.0 - lx0 } else { 520.0 });
-                moving |= c.marquee(geo.x(lx0 + 16.0), mid, room, label, label_font, ink, secs, geo.s(60.0));
-                let label_end = geo.x(lx0 + 16.0) + c.width(label, label_font).min(room);
+                let label = c.fitted(label, label_font, geo.s(520.0));
+                let label_end = geo.x(lx0 + 16.0) + c.width(&label, label_font);
+                if narrow {
+                    c.two_lines(geo.x(lx0 + 16.0), mid, geo.s(arrow_right - 46.0 - lx0), &label, label_font, ink, false);
+                } else {
+                    c.text(geo.x(lx0 + 16.0), mid, &label, label_font, ink);
+                }
                 draw_control(&mut c, geo, *control, value, values, mid, arrow_right, picked, *dim, label_font, label_end, yes_no);
             }
         }
@@ -2108,35 +2005,35 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
     // then the text 39 a line.
     let (hx0, hx1): (f32, f32) = (1182.0, 1869.0);
     let mut hy = top;
-    let step = 39.0;
+    c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
     if let Some(k) = &v.keys {
-        moving |= paint_keys(&mut c, geo, k, heading_font, label_font, line_t, secs);
+        paint_keys(&mut c, geo, k, heading_font, label_font, line_t);
     } else {
-        c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
         c.rect(geo.x(hx0), geo.y(hy + 63.0), geo.x(hx1), geo.y(hy + 63.0) + line_t, PINK, 0.9, true);
-        hy += 109.0;
-        for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
-            c.text(geo.x(hx0), geo.y(hy), &l, help_font, WHITE);
-            hy += step;
-        }
-        if v.options.len() > 1 {
-            hy += 18.0;
-            c.text(geo.x(hx0), geo.y(hy), &v.words.options, help_strong, WHITE);
-            hy += 40.0;
-            for (n, (o, current)) in v.options.iter().enumerate() {
-                if hy > 960.0 {
-                    break;
-                }
-                if v.choosing == Some(n) {
-                    c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx1), geo.y(hy + 19.0), WHITE, 0.25, true);
-                    c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx0 + 6.0), geo.y(hy + 19.0), PINK, 0.9, true);
-                }
-                c.text(geo.x(hx0 + 26.0), geo.y(hy), o, if *current { help_strong } else { help_font }, if *current { IVORY } else { WHITE });
-                hy += 38.0;
+    }
+    hy += 109.0;
+    let step = 39.0;
+    for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
+        c.text(geo.x(hx0), geo.y(hy), &l, help_font, WHITE);
+        hy += step;
+    }
+    if v.options.len() > 1 {
+        hy += 18.0;
+        c.text(geo.x(hx0), geo.y(hy), &v.words.options, help_strong, WHITE);
+        hy += 40.0;
+        for (n, (o, current)) in v.options.iter().enumerate() {
+            if hy > 960.0 {
+                break;
             }
+            if v.choosing == Some(n) {
+                c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx1), geo.y(hy + 19.0), WHITE, 0.25, true);
+                c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx0 + 6.0), geo.y(hy + 19.0), PINK, 0.9, true);
+            }
+            c.text(geo.x(hx0 + 26.0), geo.y(hy), o, if *current { help_strong } else { help_font }, if *current { IVORY } else { WHITE });
+            hy += 38.0;
         }
     }
-    if !v.notes.is_empty() && v.keys.is_none() {
+    if !v.notes.is_empty() {
         hy += 18.0;
         for note in &v.notes {
             // A line after a tab: plain help under the pink warning, in white.
@@ -2190,7 +2087,6 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
         right -= geo.s(36.0);
         foot_button(&mut c, geo, right, foot_mid, &v.words.yes, 'A', v.pad, foot_px);
     }
-    MARQUEE_ON.store(moving, std::sync::atomic::Ordering::Relaxed);
     Some((w, h, c.finish()))
 }
 
@@ -2286,33 +2182,8 @@ mod tests {
     #[test]
     #[ignore = "writes a picture; run with LARP_MENU_SHOT"]
     fn look_picture() {
-        let Some(path) = std::env::var_os("LARP_MENU_SHOT") else {
-            return;
-        };
-        let row = |label: &str, value: &str, control| Line::Row {
-            label: label.into(),
-            value: value.into(),
-            values: SCHEMES.map(String::from).to_vec(),
-            control,
-            dim: false,
-            pending: false,
-        };
-        let mut lines = vec![
-            Line::Heading(t("look.section.keys_scheme").into()),
-            row("", t(SCHEMES[0]), Control::Choice),
-            Line::Heading(t("look.section.keys_preview").into()),
-        ];
-        lines.extend(CONTEXTS.iter().enumerate().map(|(i, c)| row(t(c), "", Control::Radio(i == 0))));
-        let slots = (0..18)
-            .map(|i| {
-                (
-                    action_words(action(0, 0, i)),
-                    ["V", "Q", "Z", "↑", "←", "↓", "→", "F", "W A S D", "ESC", "E", "C", "Y", "X", "B", "ENTER", "H", "RATÓN"][i].to_owned(),
-                )
-            })
-            .collect();
-        let v = View { lines, picked: 3, tab: 2, keys: Some(Keys { title: "A PIE".into(), slots, at: Some(1) }), ..sample(false) };
-        let (w, h, px) = paint(&v, 1920, 1080).unwrap();
+        let Some(path) = std::env::var_os("LARP_MENU_SHOT") else { return };
+        let (w, h, px) = paint(&sample(false), 1920, 1080).unwrap();
         let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
         for p in px {
             ppm.extend_from_slice(&p[..3]);

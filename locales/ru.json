@@ -119,6 +119,7 @@
     "look.keys.ctx.land": "Land vehicles and boats",
     "look.keys.ctx.melee": "Melee",
     "look.keys.ctx.swim": "Swimming",
+    "look.keys.reset": "Сбрасывает все клавиши, а также чувствительность и инверсию мыши и центрирование камеры транспорта.",
     "look.keys.scheme.classic": "Classic",
     "look.keys.scheme.default": "Default",
     "look.keys.scheme.left": "Left-handed",
