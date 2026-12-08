@@ -212,7 +212,8 @@ fn slot_key(ctx: usize, slot: usize) -> String {
         },
         ref keys => {
             let first = |k: &&str| mouse::format_binding(k).split(',').next().unwrap_or_default().to_uppercase();
-            keys.iter().map(first).collect::<Vec<_>>().join(" ")
+            let arrow = |k: String| match &*k { "UP" => "↑".into(), "LEFT" => "←".into(), "DOWN" => "↓".into(), "RIGHT" => "→".into(), _ => k };
+            keys.iter().map(first).map(arrow).collect::<Vec<_>>().join(" ")
         }
     }
 }
@@ -525,11 +526,13 @@ pub(super) fn act_on(s: &mut State, act: u32) {
         } else if act & (LEFT | RIGHT) != 0 {
             let other = (k + 9) % 18;
             s.menu.look.keys_at = Some(if action(sc, ctx, other).is_empty() { next_slot(sc, ctx, other, 1) } else { other });
-        } else if act & CONFIRM != 0
-            && let [key] = controls_now(ctx, k)[..]
-            && let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == key)
-        {
-            menu::start_rebind(s, c);
+        } else if act & CONFIRM != 0 {
+            // A slot with several controls asks for one key after another.
+            let mut asked = controls_now(ctx, k).into_iter().filter_map(|key| mouse::CONTROLS.iter().position(|m| m.key == key));
+            if let Some(first) = asked.next() {
+                s.menu.rebind_next = asked.collect();
+                menu::start_rebind(s, first);
+            }
         } else if act & RESET != 0 {
             s.menu.note = controls_now(ctx, k).iter().filter_map(|key| mouse::reset_control(key).err()).next();
         } else if act & RESET_ALL != 0 {
@@ -710,6 +713,8 @@ struct View {
     foot_note: Option<String>,
     pad: bool,
     ask_reset: bool,
+    /// The window waiting for a key: its title, what for, and how to leave.
+    ask_key: Option<[String; 3]>,
     see: u8,
     /// The text's own scale (letters and button prompts, not the layout).
     text: f32,
@@ -1128,6 +1133,19 @@ fn view(s: &State) -> View {
         foot_note,
         pad: s.menu.look.pad,
         ask_reset: s.menu.look.ask_reset,
+        ask_key: menu::asking(s).map(|(c, step, of)| {
+            let arrow = match mouse::CONTROLS[c].key.rsplit('_').next() {
+                Some("up") => "↑",
+                Some("left") => "←",
+                Some("down") => "↓",
+                _ => "→",
+            };
+            // One control: the slot's action, as the tab names it.
+            let ctx = if let Some(&Item::Context(c)) = list.get(at) { c } else { 0 };
+            let name = s.menu.look.keys_at.map_or(String::new(), |k| action_words(action(scheme(s), ctx, k)));
+            let what = if of > 1 { format!("{arrow}   [{step}/{of}]") } else { name };
+            [upper(t("look.keys.press"), chinese), what, upper(t("look.keys.cancel"), chinese)]
+        }),
         see: menu::see(s),
         text: text_size(s).2,
         words: Words {
@@ -1702,6 +1720,9 @@ fn paint_keys(c: &mut Canvas, geo: Geo, k: &Keys, head: Font, label: Font, line_
     draw_pad(c, geo, k);
     let small = (HEAD_FACE, geo.px(18.0), 700);
     let cap = |c: &mut Canvas, x: f32, y: f32, text: &str| {
+        // A long text gets smaller letters, clear of the button's mark.
+        let fit = (geo.s(94.0) / c.width(text, small)).min(1.0);
+        let small = (HEAD_FACE, geo.px(18.0 * fit), 700);
         let kw = c.width(text, small);
         let (bw, bh) = ((kw + geo.s(14.0)).max(geo.s(30.0)), geo.s(26.0));
         let x0 = x - bw / 2.0;
@@ -2124,6 +2145,44 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
         right -= geo.s(36.0);
         foot_button(&mut c, geo, right, foot_mid, &v.words.yes, 'A', v.pad, foot_px);
     }
+    if let Some([title, what, cancel]) = &v.ask_key {
+        // A small window over the menu.
+        c.rect(0.0, 0.0, w as f32, h as f32, (0x18, 0x08, 0x20), 0.45, true);
+        let (x0, y0, x1, y1) = (geo.x(560.0), geo.y(360.0), geo.x(1360.0), geo.y(700.0));
+        c.rect(x0, y0, x1, y1, (0x3A, 0x1D, 0x46), 1.0, true);
+        c.outline(x0, y0, x1, y1, line_t, WHITE, 0.35);
+        c.text(geo.x(600.0), geo.y(420.0), title, (HEAD_FACE, geo.px(36.0), 400), WHITE);
+        // How to leave, at the right of the title.
+        let button = (TITLE_FACE, geo.px(28.0), 700);
+        let wide = c.width(cancel, button);
+        let width = (wide + geo.s(48.0)).max(geo.s(220.0));
+        let left = geo.x(1320.0) - width;
+        c.gradient(left, geo.y(392.0), geo.x(1320.0), geo.y(448.0), IVORY, LILAC);
+        c.text(left + (width - wide) / 2.0, geo.y(420.0), cancel, button, INK);
+        // The arrow larger than the count, the two centred together.
+        let (arrow, count) = what.split_once("   ").unwrap_or(("", what));
+        let (huge, big) = ((BODY_FACE, geo.px(120.0), 700), (BODY_FACE, geo.px(60.0), 400));
+        let (aw, gap) = (c.width(arrow, huge), if arrow.is_empty() { 0.0 } else { geo.s(40.0) });
+        if arrow.is_empty() {
+            // A long name on two lines, smaller if it still does not fit.
+            let room = geo.s(720.0);
+            let mut lines = c.wrap(&count.replace('/', "/ "), big, room);
+            let font = if lines.len() > 2 { (BODY_FACE, geo.px(40.0), 400) } else { big };
+            if lines.len() > 2 {
+                lines = c.wrap(&count.replace('/', "/ "), font, room);
+            }
+            let step = font.1 as f32 * 1.15;
+            let top = geo.y(570.0) - step * (lines.len() - 1) as f32 / 2.0;
+            for (i, line) in lines.iter().enumerate() {
+                let lw = c.width(line, font);
+                c.text(geo.x(960.0) - lw / 2.0, top + step * i as f32, line, font, WHITE);
+            }
+        } else {
+            let x = geo.x(960.0) - (aw + gap + c.width(count, big)) / 2.0;
+            c.text(x, geo.y(563.0), arrow, huge, WHITE);
+            c.text(x + aw + gap, geo.y(570.0), count, big, WHITE);
+        }
+    }
     Some((w, h, c.finish()))
 }
 
@@ -2153,6 +2212,33 @@ mod tests {
                 .iter()
                 .any(|(_, items)| items.contains(&"*keyboard_driving"))
         );
+    }
+
+    #[test]
+    fn enter_on_a_slot_with_several_controls_asks_for_each_in_turn() {
+        let mut s = State {
+            path: std::path::PathBuf::new(),
+            file: super::super::file::File::parse(""),
+            opts: vec![],
+            menu: Default::default(),
+            manager: None,
+            live: false,
+            applied: false,
+        };
+        let tabs = tabs(&s);
+        let tab = tabs.iter().position(|t| t.name == "look.tab.keys").unwrap();
+        s.menu.look.tab = tab;
+        s.menu.look.row = vec![0; tabs.len()];
+        s.menu.look.row[tab] = rows(&tabs[tab]).iter().position(|i| *i == Item::Context(0)).unwrap();
+        s.menu.look.keys_at = SLOTS.iter().position(|slot| slot.1 == "move");
+        act_on(&mut s, CONFIRM);
+        let asked = view(&s).ask_key.expect("the window");
+        assert!(asked[1].ends_with("[1/4]"));
+        assert!(paint(&view(&s), 1280, 720).is_some());
+        let left: Vec<&str> = s.menu.rebind_next.iter().map(|&c| mouse::CONTROLS[c].key).collect();
+        assert_eq!(left, ["move_left", "move_down", "move_right"]);
+        menu::close(&mut s);
+        assert!(s.menu.rebind_next.is_empty());
     }
 
     #[test]
@@ -2195,6 +2281,7 @@ mod tests {
             foot_note: Some("pending".into()),
             pad: false,
             ask_reset,
+            ask_key: None,
             see: 20,
             text: 1.0,
             words: Words {
