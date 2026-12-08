@@ -497,6 +497,7 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
             s.menu.open = true;
             super::set_menu_open(true);
             s.menu.swallow = None;
+            super::look::marquee_restart();
             show(s);
         }
         return true;
@@ -529,11 +530,21 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
     }
     if act != 0 {
         act_on(s, act);
+        super::look::marquee_restart();
         if s.menu.open {
             show(s);
         }
+    } else if super::look::marquee_due() {
+        show(s);
     }
     true
+}
+
+/// Waits for the key that `mouse::CONTROLS[control_idx]` is to have.
+pub(super) fn start_rebind(s: &mut State, control_idx: usize) {
+    mouse::set_capturing_rebind(true);
+    s.menu.rebind = Some(Rebind { control_idx, wait_release: true });
+    s.menu.note = Some("Press any keyboard key or Mouse3/4/5 (Esc cancels, Del clears).".to_owned());
 }
 
 pub(super) fn close(s: &mut State) {
@@ -847,16 +858,7 @@ fn act_on_controls(s: &mut State, act: u32) {
                     "Fixed by LARP_CONTROLS=pad in the environment: not changed here.".to_owned(),
                 );
             }
-            ControlRow::Bind(control_idx) => {
-                mouse::set_capturing_rebind(true);
-                s.menu.rebind = Some(Rebind {
-                    control_idx,
-                    wait_release: true,
-                });
-                s.menu.note = Some(
-                    "Press any keyboard key or Mouse3/4/5 (Esc cancels, Del clears).".to_owned(),
-                );
-            }
+            ControlRow::Bind(control_idx) => start_rebind(s, control_idx),
             _ => {
                 s.menu.edit = Some(control_current_edit_idx(cur));
             }

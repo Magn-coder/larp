@@ -36,6 +36,10 @@ pub(super) struct Place {
     pub(super) choosing: Option<usize>,
     /// The last input came from a pad: its buttons are shown at the foot.
     pub(super) pad: bool,
+    /// In the keys tab, moving among the pad's slots: the one picked.
+    keys_at: Option<usize>,
+    /// The keys tab's layout shown, an index into [`SCHEMES`] (not saved).
+    keys_scheme: usize,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -59,6 +63,144 @@ pub(super) enum Item {
     Restart,
     /// Keyboard driving (takes effect after a restart).
     KeyboardDriving,
+    /// The keys tab's pad layout: Default, Classic or Left-handed.
+    Scheme,
+    /// The keys tab's preview of one of [`CONTEXTS`].
+    Context(usize),
+}
+
+/// The keys tab's pad layouts, as the title names them.
+const SCHEMES: [&str; 3] = ["look.keys.scheme.default", "look.keys.scheme.classic", "look.keys.scheme.left"];
+
+/// The keys tab's previews, as the title names them.
+const CONTEXTS: [&str; 8] = [
+    "look.keys.ctx.foot",
+    "look.keys.ctx.aim",
+    "look.keys.ctx.melee",
+    "look.keys.ctx.land",
+    "look.keys.ctx.air",
+    "look.keys.ctx.bike",
+    "look.keys.ctx.swim",
+    "look.keys.ctx.chute",
+];
+
+/// A control's mark beside its action, as the title draws it.
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    Boxed(&'static str),
+    Round(&'static str),
+    View,
+    Menu,
+    Pad(u8),
+    Triangle,
+    Square,
+    Circle,
+    Cross,
+}
+
+/// The pad's slots, left column then right: mark, `controls.ini` key, place and size in [`PAD_PATH`].
+const SLOTS: [(Mark, &str, (f32, f32), (f32, f32)); 18] = [
+    (Mark::View, "view", (249.0, 212.0), (16.0, 0.0)),
+    (Mark::Boxed("L1"), "weapon_wheel", (125.0, 84.0), (90.0, 12.0)),
+    (Mark::Boxed("L2"), "aim_key", (118.0, 54.0), (60.0, 24.0)),
+    (Mark::Pad(0), "dpad_up", (217.0, 281.0), (26.0, 26.0)),
+    (Mark::Pad(1), "dpad_left", (191.0, 307.0), (26.0, 26.0)),
+    (Mark::Pad(2), "dpad_down", (217.0, 333.0), (26.0, 26.0)),
+    (Mark::Pad(3), "dpad_right", (243.0, 307.0), (26.0, 26.0)),
+    (Mark::Round("L3"), "crouch", (142.0, 211.0), (49.0, 0.0)),
+    (Mark::Round("L"), "move", (142.0, 211.0), (49.0, 0.0)),
+    (Mark::Menu, "menu", (332.0, 212.0), (16.0, 0.0)),
+    (Mark::Boxed("R1"), "cover", (455.0, 84.0), (90.0, 12.0)),
+    (Mark::Boxed("R2"), "shoot_key", (462.0, 54.0), (60.0, 24.0)),
+    (Mark::Triangle, "enter_vehicle", (438.0, 174.0), (25.0, 0.0)),
+    (Mark::Square, "jump", (400.0, 212.0), (25.0, 0.0)),
+    (Mark::Circle, "reload", (479.0, 212.0), (25.0, 0.0)),
+    (Mark::Cross, "sprint", (438.0, 252.0), (25.0, 0.0)),
+    (Mark::Round("R3"), "look_behind", (365.0, 301.0), (49.0, 0.0)),
+    (Mark::Round("R"), "", (365.0, 301.0), (49.0, 0.0)),
+];
+
+/// What each slot does in each preview, in the Default layout ("": nothing).
+#[rustfmt::skip]
+const ACTIONS: [[&str; 18]; 8] = [
+    [
+        "map", "holster", "aim_interact", "phone", "radio", "objective", "detonate", "sprint", "move",
+        "pause", "cover", "shoot", "interact", "melee", "crouch", "jump_climb", "look_behind", "look",
+    ],
+    [
+        "map", "holster", "aim_interact", "zoom_in", "swap_shoulder", "zoom_out", "detonate", "sprint", "move",
+        "pause", "cover", "shoot", "quick_swap", "melee", "crouch", "", "throw_zoom", "look",
+    ],
+    [
+        "map", "", "lock_on", "", "", "", "", "", "move",
+        "pause", "", "grapple", "", "punch", "", "block", "", "look",
+    ],
+    [
+        "map", "holster", "brake", "phone", "signal_left", "objective", "signal_right", "horn", "steer",
+        "pause", "shoot", "accelerate", "exit", "melee", "lights", "handbrake", "look_behind", "look",
+    ],
+    [
+        "map", "holster", "descend", "phone", "radio", "objective", "partner", "landing_gear", "pitch_roll",
+        "pause", "shoot", "ascend", "exit", "yaw_left", "yaw_right", "", "look_behind", "look",
+    ],
+    [
+        "map", "holster", "brake", "phone", "", "objective", "partner", "bell", "steer_lean",
+        "pause", "shoot", "pedal", "dismount", "melee", "jump", "sprint_bike", "look_behind", "look",
+    ],
+    [
+        "map", "holster", "aim_strafe", "", "radio", "objective", "partner", "swim_fast", "move",
+        "pause", "dive", "shoot", "", "melee", "", "ascend", "look_behind", "look",
+    ],
+    [
+        "map", "holster", "left_brake", "phone", "radio", "objective", "partner", "", "steer",
+        "pause", "shoot", "right_brake", "cut_chute", "", "", "open_chute", "look_behind", "look",
+    ],
+];
+
+/// The Classic layout's changes to the Default one: preview, slot, action.
+#[rustfmt::skip]
+const CLASSIC: [(usize, usize, &str); 23] = [
+    (0, 7, "crouch"), (0, 13, "jump_climb"), (0, 14, "melee"), (0, 15, "sprint"), (1, 7, "crouch"),
+    (1, 13, "jump_climb"), (1, 14, "melee"), (1, 15, "sprint"), (2, 13, "block"), (2, 14, "punch"),
+    (2, 15, ""), (3, 13, "lights"), (3, 14, "melee"), (5, 2, "rear_brake"), (5, 11, "front_brake"),
+    (5, 13, "jump"), (5, 14, "melee"), (5, 15, "pedal_sprint"), (6, 7, ""), (6, 13, "ascend"),
+    (6, 14, "melee"), (6, 15, "swim_fast"), (6, 12, ""),
+];
+
+/// What `slot` does in preview `ctx` of layout `scheme` (Left-handed: sides swapped).
+fn action(scheme: usize, ctx: usize, slot: usize) -> &'static str {
+    let slot = match (scheme, slot) {
+        (2, 1 | 2 | 7 | 8) => slot + 9,
+        (2, 10 | 11 | 16 | 17) => slot - 9,
+        _ => slot,
+    };
+    let classic = CLASSIC.iter().find(|c| scheme == 1 && c.0 == ctx && c.1 == slot);
+    classic.map_or(ACTIONS[ctx][slot], |c| c.2)
+}
+
+/// The keyboard's key text of `slot`.
+fn slot_key(slot: usize) -> String {
+    match SLOTS[slot].1 {
+        "" => t("look.section.mouse").to_uppercase(),
+        "move" => ["move_up", "move_left", "move_down", "move_right"].map(mouse::format_binding).join(" "),
+        key => mouse::format_binding(key).to_uppercase(),
+    }
+}
+
+/// The keys tab's layout shown, an index into [`SCHEMES`].
+fn scheme(s: &State) -> usize {
+    s.menu.look.keys_scheme
+}
+
+/// The words of action `id` (`look.keys.act.<id>`); empty: nothing.
+fn action_words(id: &str) -> String {
+    if id.is_empty() { String::new() } else { t(&format!("look.keys.act.{id}")).to_uppercase() }
+}
+
+/// The slot past `from` in the same column that does something, `step` (±1) at a time.
+fn next_slot(scheme: usize, ctx: usize, from: usize, step: isize) -> usize {
+    let col = from / 9 * 9;
+    (1..9).map(|k| col + (from - col + 9).wrapping_add_signed(step * k) % 9).find(|&i| !action(scheme, ctx, i).is_empty()).unwrap_or(from)
 }
 
 struct Section {
@@ -202,6 +344,12 @@ fn tabs(s: &State) -> Vec<Tab> {
                 .collect(),
         })
         .collect();
+    let previews = (0..CONTEXTS.len()).map(Item::Context).collect();
+    let keys = vec![
+        Section { title: "look.section.keys_scheme", items: vec![Item::Scheme] },
+        Section { title: "look.section.keys_preview", items: previews },
+    ];
+    tabs.insert(2, Tab { name: "look.tab.keys", sections: keys });
     // Tested options this layout does not name: under "Other" in the first tab.
     let other: Vec<Item> = (0..s.opts.len())
         .filter(|&o| !placed[o] && s.opts[o].def.page == Page::Picture)
@@ -285,7 +433,7 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
-        Item::Restart | Item::Export | Item::Import => {}
+        Item::Restart | Item::Export | Item::Import | Item::Scheme | Item::Context(_) => {}
     }
 }
 
@@ -334,6 +482,23 @@ pub(super) fn act_on(s: &mut State, act: u32) {
         }
         return;
     }
+    if let (Some(k), Some(&Item::Context(ctx))) = (s.menu.look.keys_at, list.get(at)) {
+        let sc = scheme(s);
+        if act & (UP | DOWN) != 0 {
+            s.menu.look.keys_at = Some(next_slot(sc, ctx, k, if act & UP != 0 { -1 } else { 1 }));
+        } else if act & (LEFT | RIGHT) != 0 {
+            let other = (k + 9) % 18;
+            s.menu.look.keys_at = Some(if action(sc, ctx, other).is_empty() { next_slot(sc, ctx, other, 1) } else { other });
+        } else if act & CONFIRM != 0
+            && let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == SLOTS[k].1)
+        {
+            menu::start_rebind(s, c);
+        } else if act & BACK != 0 {
+            s.menu.look.keys_at = None;
+        }
+        return;
+    }
+    s.menu.look.keys_at = None;
     if act & UP != 0 {
         s.menu.look.row[tab] = (at + list.len() - 1) % list.len();
     } else if act & DOWN != 0 {
@@ -352,6 +517,15 @@ pub(super) fn act_on(s: &mut State, act: u32) {
     } else if act & (LEFT | RIGHT | CONFIRM | RESET) != 0 {
         let back = act & LEFT != 0;
         match list.get(at) {
+            Some(&Item::Context(ctx)) => {
+                if act & CONFIRM != 0 {
+                    s.menu.look.keys_at = Some(next_slot(scheme(s), ctx, 8, 1));
+                }
+            }
+            Some(Item::Scheme) => {
+                let to = if act & RESET != 0 { 0 } else { (scheme(s) + if back { 2 } else { 1 }) % 3 };
+                s.menu.look.keys_scheme = to;
+            }
             Some(Item::Export) => {
                 if act & CONFIRM != 0 {
                     s.menu.note = Some(super::share::export(s));
@@ -463,6 +637,8 @@ enum Control {
     Switch(bool),
     /// One of a list: the value, its place ("2 / 5") and both arrows.
     Choice,
+    /// A round mark, filled when on: the keys tab's preview shown.
+    Radio(bool),
 }
 
 /// A line of the list as it is laid out.
@@ -487,6 +663,8 @@ struct View {
     options: Vec<(String, bool)>,
     /// The option the cursor is on while a value is chosen from the list.
     pub(super) choosing: Option<usize>,
+    /// The keys tab's pad, drawn in place of the help.
+    keys: Option<Keys>,
     notes: Vec<String>,
     foot_note: Option<String>,
     pad: bool,
@@ -495,6 +673,14 @@ struct View {
     /// The text's own scale (letters and button prompts, not the layout).
     text: f32,
     words: Words,
+}
+
+/// The keys tab's pad: the preview's name, each slot's action and key, the slot picked.
+#[derive(Clone)]
+struct Keys {
+    title: String,
+    slots: Vec<(String, String)>,
+    at: Option<usize>,
 }
 
 /// The look's own words in the language shown.
@@ -562,6 +748,18 @@ fn view(s: &State) -> View {
             }
             n += 1;
             lines.push(match *item {
+                Item::Scheme => {
+                    let values: Vec<String> = SCHEMES.iter().map(|&n| t(n).to_owned()).collect();
+                    Line::Row { label: String::new(), value: values[scheme(s)].clone(), values, control: Control::Choice, dim: false, pending: false }
+                }
+                Item::Context(c) => Line::Row {
+                    label: t(CONTEXTS[c]).to_owned(),
+                    value: String::new(),
+                    values: Vec::new(),
+                    control: Control::Radio(list.get(at) == Some(&Item::Context(c))),
+                    dim: false,
+                    pending: false,
+                },
                 Item::Style => Line::Row {
                     label: t("look.menu_style.label").to_owned(),
                     value: style_words[usize::from(menu::classic(s))].clone(),
@@ -699,6 +897,7 @@ fn view(s: &State) -> View {
         }
     }
     let (help_title, help_text, options, mut notes) = match list.get(at) {
+        Some(Item::Scheme | Item::Context(_)) => (String::new(), String::new(), Vec::new(), Vec::new()),
         Some(Item::Style) => (
             t("look.menu_style.label").to_owned(),
             t("look.menu_style.about").to_owned(),
@@ -870,6 +1069,20 @@ fn view(s: &State) -> View {
         help_text,
         options,
         choosing: s.menu.look.choosing,
+        keys: (tabs[tab].name == "look.tab.keys").then(|| {
+            let (sc, ctx) = (
+                scheme(s),
+                match list.get(at) {
+                    Some(&Item::Context(c)) => c,
+                    _ => 0,
+                },
+            );
+            Keys {
+                title: upper(t(CONTEXTS[ctx]), chinese),
+                slots: (0..18).map(|i| (action_words(action(sc, ctx, i)), slot_key(i))).collect(),
+                at: s.menu.look.keys_at,
+            }
+        }),
         notes,
         foot_note,
         pad: s.menu.look.pad,
@@ -1058,6 +1271,57 @@ unsafe extern "system" {
     fn TextOutW(hdc: *mut c_void, x: i32, y: i32, text: *const u16, count: i32) -> i32;
     fn GetTextExtentPoint32W(hdc: *mut c_void, text: *const u16, count: i32, size: *mut GdiSize) -> i32;
     fn GdiFlush() -> i32;
+    fn IntersectClipRect(hdc: *mut c_void, left: i32, top: i32, right: i32, bottom: i32) -> i32;
+    fn SelectClipRgn(hdc: *mut c_void, rgn: *mut c_void) -> i32;
+}
+
+/// When long texts started scrolling.
+static MARQUEE_START: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// Whether a text is scrolling.
+pub(super) static MARQUEE_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Seconds since the scrolling started.
+fn marquee_secs() -> f32 {
+    MARQUEE_START.lock().map_or(0.0, |g| g.map_or(0.0, |t| t.elapsed().as_secs_f32()))
+}
+
+/// Whether to show the menu again to move a text.
+pub(super) fn marquee_due() -> bool {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    if !MARQUEE_ON.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let Ok(mut last) = LAST.lock() else {
+        return false;
+    };
+    let now = std::time::Instant::now();
+    if last.is_some_and(|t| now - t < std::time::Duration::from_millis(66)) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
+/// Restarts long texts' scrolling.
+pub(super) fn marquee_restart() {
+    if let Ok(mut g) = MARQUEE_START.lock() {
+        *g = Some(std::time::Instant::now());
+    }
+}
+
+/// How far a text `over` too wide is moved left after `secs`, back and forth.
+fn marquee_shift(over: f32, secs: f32, speed: f32) -> f32 {
+    let (rest, travel) = (1.5, over / speed);
+    let t = secs % (2.0 * (rest + travel));
+    if t < rest {
+        0.0
+    } else if t < rest + travel {
+        (t - rest) * speed
+    } else if t < 2.0 * rest + travel {
+        over
+    } else {
+        over - (t - 2.0 * rest - travel) * speed
+    }
 }
 
 const TRANSPARENT: i32 = 1;
@@ -1162,6 +1426,21 @@ impl Canvas {
     fn text_right(&mut self, right: f32, mid: f32, text: &str, font: Font, rgb: Rgb) {
         let w = self.width(text, font);
         self.text(right - w, mid, text, font, rgb);
+    }
+
+    /// `text` in `room`, moving back and forth if wider (true if so).
+    #[allow(clippy::too_many_arguments)]
+    fn marquee(&mut self, x: f32, mid: f32, room: f32, text: &str, font: Font, rgb: Rgb, secs: f32, speed: f32) -> bool {
+        let over = self.width(text, font) - room;
+        if over <= 0.0 {
+            self.text(x, mid, text, font, rgb);
+            return false;
+        }
+        let h = font.1 as f32;
+        unsafe { IntersectClipRect(self.dc, x as i32, (mid - h) as i32, (x + room) as i32, (mid + h) as i32) };
+        self.text(x - marquee_shift(over, secs, speed), mid, text, font, rgb);
+        unsafe { SelectClipRgn(self.dc, std::ptr::null_mut()) };
+        true
     }
 
     /// `text` cut with "…" to fit `room`.
@@ -1358,6 +1637,165 @@ impl Geo {
     }
 }
 
+/// The pad's outline, an SVG path (a 580 x 580 box): body, sticks, D-pad and buttons.
+const PAD_PATH: &str = "\n    M505.8,151.7c-16.3-10.4-4.5-16.3-21.4-29.2c-16.8-12.9-85.1-34.6-97-24.7s-25.2,11.9-25.2,11.9h-72.1h-0.1h-72.1c0,0-13.4-2-25.2-11.9\n    c-11.9-9.9-80.2,11.9-97,24.7c-16.8,12.9-5.1,18.8-21.4,29.2C58,162.1,15.5,305.6,15.5,305.6s-55.4,159.8,43.5,179.1\n    c0,0,24.2-15.3,45-40.1c20.8-24.7,61.4-59.9,83.1-60.4c21.3-0.5,99.4-0,102.8,0l0,0c0,0,0,0,0.1,0c0,0,0.1,0,0.1,0\n    l0,0c3.4-0,81.5-0.5,102.8,0c21.8,0.5,62.3,35.6,83.1,60.4s45,40.1,45,40.1c99-19.3,43.5-179.1,43.5-179.1S522,162.1,505.8,151.7\n    zM438,149.1c13.7,0,24.9,11.2,24.9,24.9c0,13.7-11.2,24.9-24.9,24.9s-24.9-11.2-24.9-24.9S424.3,149.1,438,149.1zM399.9,187.2\n    c13.7,0,24.9,11.2,24.9,24.9s-11.2,24.9-24.9,24.9c-13.7,0-24.9-11.2-24.9-24.9S386.2,187.2,399.9,187.2zM332.1,196.2\n    c8.8,0,15.9,7.1,15.9,15.9s-7.1,15.9-15.9,15.9s-15.9-7.1-15.9-15.9S323.4,196.2,332.1,196.2zM93.1,211.1c0-27.1,22-49.1,49.1-49.1\n    c27.1,0,49.1,22,49.1,49.1c0,27.1-22,49.1-49.1,49.1C115.1,260.2,93.1,238.2,93.1,211.1zM256.4,317.6c0,1.7-1.4,3.1-3.1,3.1\n    h-22.4v22.5c0,1.7-1.4,3.1-3.1,3.1h-24.2c-1.7,0-3.1-1.4-3.1-3.1v-22.5h-22.4c-1.7,0-3.1-1.4-3.1-3.1v-24.2c0-1.7,1.4-3.1,3.1-3.1\n    h22.4v-22.5c0-1.7,1.4-3.1,3.1-3.1h24.2c1.7,0,3.1,1.4,3.1,3.1v22.5h22.4c1.7,0,3.1,1.4,3.1,3.1V317.6zM249,228c-8.8,0-15.9-7.1-15.9-15.9\n    s7.1-15.9,15.9-15.9s15.9,7.1,15.9,15.9S257.8,228,249,228zM290,178c-16.5,0-29.8-13.4-29.8-29.8c0-16.5,13.4-29.8,29.8-29.8\n    c16.4,0,29.8,13.4,29.8,29.8C319.9,164.7,306.5,178,290,178zM365.3,349.7c-27.1,0-49.1-22-49.1-49.1c0-27.1,22-49.1,49.1-49.1\n    c27.1,0,49.1,22,49.1,49.1C414.4,327.7,392.4,349.7,365.3,349.7zM438,277.1c-13.7,0-24.9-11.2-24.9-24.9s11.2-24.9,24.9-24.9\n    s24.9,11.2,24.9,24.9S451.8,277.1,438,277.1zM479.1,237c-13.7,0-24.9-11.2-24.9-24.9c0-13.7,11.2-24.9,24.9-24.9c13.7,0,24.9,11.2,24.9,24.9\n    C504,225.8,492.8,237,479.1,237z";
+
+/// The lines of an SVG path of M, L, H, V, C, S and Z (either case), curves cut in 8.
+fn svg_lines(d: &str) -> Vec<((f32, f32), (f32, f32))> {
+    let (mut out, mut cur, mut start, mut ctrl) = (Vec::new(), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0));
+    let mut parts: Vec<(char, Vec<f32>)> = Vec::new();
+    let mut num = String::new();
+    for ch in d.chars().chain([' ']) {
+        if !(ch.is_ascii_digit() || ch == '.') && !num.is_empty() {
+            if let Some(p) = parts.last_mut() {
+                p.1.push(num.parse().unwrap_or(0.0));
+            }
+            num.clear();
+        }
+        match ch {
+            'A'..='Z' | 'a'..='z' => parts.push((ch, Vec::new())),
+            '-' | '0'..='9' | '.' => num.push(ch),
+            _ => {}
+        }
+    }
+    for (cmd, args) in parts {
+        let up = cmd.to_ascii_uppercase();
+        let n = match up {
+            'C' => 6,
+            'S' => 4,
+            'H' | 'V' => 1,
+            'Z' => 0,
+            _ => 2,
+        };
+        if n == 0 {
+            out.push((cur, start));
+            cur = start;
+            continue;
+        }
+        for (k, a) in args.chunks(n).enumerate() {
+            let o = if cmd.is_ascii_lowercase() { cur } else { (0.0, 0.0) };
+            let at = |i: usize| (o.0 + a[i], o.1 + a[i + 1]);
+            let (c1, c2, end) = match up {
+                'H' => ((0.0, 0.0), (0.0, 0.0), (o.0 + a[0], cur.1)),
+                'V' => ((0.0, 0.0), (0.0, 0.0), (cur.0, (if cmd == 'v' { cur.1 } else { 0.0 }) + a[0])),
+                'C' => (at(0), at(2), at(4)),
+                'S' => ((2.0 * cur.0 - ctrl.0, 2.0 * cur.1 - ctrl.1), at(0), at(2)),
+                _ => ((0.0, 0.0), (0.0, 0.0), at(0)),
+            };
+            if up == 'M' && k == 0 {
+                start = end;
+            } else if matches!(up, 'C' | 'S') {
+                let mut last = cur;
+                for j in 1..=8 {
+                    let (u, v) = (j as f32 / 8.0, 1.0 - j as f32 / 8.0);
+                    let b = |p0: f32, p1: f32, p2: f32, p3: f32| v * v * v * p0 + 3.0 * v * v * u * p1 + 3.0 * v * u * u * p2 + u * u * u * p3;
+                    let q = (b(cur.0, c1.0, c2.0, end.0), b(cur.1, c1.1, c2.1, end.1));
+                    out.push((last, q));
+                    last = q;
+                }
+                ctrl = c2;
+            } else {
+                out.push((cur, end));
+            }
+            if !matches!(up, 'C' | 'S') {
+                ctrl = end;
+            }
+            cur = end;
+        }
+    }
+    out
+}
+
+/// The pad in outline ([`PAD_PATH`]), the slot picked in pink.
+fn draw_pad(c: &mut Canvas, geo: Geo, k: &Keys) {
+    let s = geo.s(0.78);
+    let (cx, cy) = (geo.x(1296.0), geo.y(530.0));
+    let p = |(x, y): (f32, f32)| (cx + (x - 290.0) * s, cy + (y - 291.0) * s);
+    let t = (1.4 * s / 0.78).max(1.0);
+    for (a, b) in svg_lines(PAD_PATH) {
+        let ((x0, y0), (x1, y1)) = (p(a), p(b));
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let l = (dx * dx + dy * dy).max(1e-6);
+        c.shape((x0.min(x1) - t, y0.min(y1) - t, x0.max(x1) + t, y0.max(y1) + t), WHITE, 1.0, true, move |px, py| {
+            let h = (((px - x0) * dx + (py - y0) * dy) / l).clamp(0.0, 1.0);
+            (px - x0 - dx * h).hypot(py - y0 - dy * h) - t / 2.0
+        });
+    }
+    for (i, &(mark, _, xy, (a, b))) in SLOTS.iter().enumerate() {
+        let on = k.at == Some(i);
+        let (mx, my) = p(xy);
+        if b == 0.0 {
+            if on {
+                c.disc(mx, my, a * s, PINK);
+            }
+        } else if on || matches!(mark, Mark::Boxed(_)) {
+            let (hw, hh, r) = (a * s / 2.0, b * s / 2.0, if matches!(mark, Mark::Boxed(_)) { b * s / 2.0 } else { 3.0 * s });
+            let solid = on;
+            c.shape((mx - hw - t, my - hh - t, mx + hw + t, my + hh + t), if on { PINK } else { WHITE }, 1.0, true, move |px, py| {
+                let (qx, qy) = ((px - mx).abs() - hw + r, (py - my).abs() - hh + r);
+                let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
+                if solid { d } else { d.abs() - t / 2.0 }
+            });
+        }
+    }
+}
+
+/// The keys tab right of the list: title, pad, actions and keys.
+fn paint_keys(c: &mut Canvas, geo: Geo, k: &Keys, head: Font, label: Font, line_t: f32, secs: f32) -> bool {
+    let mut moving = false;
+    let cx = geo.x(1296.0);
+    let tw = c.width(&k.title, head);
+    c.text(cx - tw / 2.0, geo.y(206.0), &k.title, head, WHITE);
+    c.rect(cx - line_t / 2.0, geo.y(241.0), cx + line_t / 2.0, geo.y(343.0), PINK, 0.9, true);
+    draw_pad(c, geo, k);
+    let small = (HEAD_FACE, geo.px(18.0), 700);
+    let cap = |c: &mut Canvas, x: f32, y: f32, text: &str| {
+        let kw = c.width(text, small);
+        let (bw, bh) = ((kw + geo.s(14.0)).max(geo.s(30.0)), geo.s(26.0));
+        let x0 = x - bw / 2.0;
+        c.outline(x0, y - bh / 2.0, x0 + bw, y + bh / 2.0, geo.s(1.5), PINK, 1.0);
+        c.text(x0 + (bw - kw) / 2.0, y, text, small, WHITE);
+    };
+    for col in 0..2 {
+        let mut y = 264.0;
+        for i in col * 9..col * 9 + 9 {
+            let (act, key) = &k.slots[i];
+            if act.is_empty() {
+                continue;
+            }
+            let (mid, ink) = (geo.y(y), if k.at == Some(i) { PINK } else { WHITE });
+            let mx = geo.x(if col == 0 { 960.0 } else { 1632.0 });
+            cap(c, geo.x(if col == 0 { 1032.0 } else { 1560.0 }), mid, key);
+            let mark = match SLOTS[i].0 {
+                Mark::Boxed(n) => {
+                    let nw = c.width(n, small);
+                    c.rect(mx - geo.s(20.0), mid - geo.s(13.0), mx + geo.s(20.0), mid + geo.s(13.0), WHITE, 1.0, true);
+                    c.text(mx - nw / 2.0, mid, n, small, INK);
+                    ""
+                }
+                Mark::Round(n) => n,
+                Mark::View => "⧉",
+                Mark::Menu => "≡",
+                Mark::Pad(d) => ["↑", "←", "↓", "→"][d as usize],
+                Mark::Triangle => "△",
+                Mark::Square => "□",
+                Mark::Circle => "○",
+                Mark::Cross => "✕",
+            };
+            if !mark.is_empty() {
+                c.ring(mx, mid, geo.s(16.0), geo.s(1.5), WHITE);
+                let nw = c.width(mark, small);
+                c.text(mx - nw / 2.0, mid, mark, small, WHITE);
+            }
+            let (room, speed) = (geo.s(if col == 0 { 380.0 } else { 1905.0 - 1659.0 }), geo.s(60.0));
+            let x0 = if col == 0 { geo.x(933.0) - c.width(act, label).min(room) } else { geo.x(1659.0) };
+            moving |= c.marquee(x0, mid, room, act, label, ink, secs, speed);
+            y += 68.4;
+        }
+    }
+    moving
+}
+
 /// A row's control at the right of the list, its middle at `mid`.
 #[allow(clippy::too_many_arguments)]
 fn draw_control(
@@ -1377,22 +1815,35 @@ fn draw_control(
     let ink = if picked { INK } else if dim { DIM } else { WHITE };
     let chevron_h = geo.s(17.0);
     match control {
+        Control::Radio(on) => {
+            let x = geo.x(arrow_right + 8.0);
+            c.ring(x, mid, geo.s(16.0), geo.s(2.5), if picked { DIM } else { WHITE });
+            if on {
+                c.disc(x, mid, geo.s(11.0), PINK);
+            }
+        }
         Control::Switch(on) => {
             // The word, then the switch at the right.
-            let (x, wd, ht) = (geo.x(875.0), geo.s(61.0), geo.s(28.0));
-            let track = if on { PINK } else if picked { (0xB9, 0xA6, 0xBE) } else { (0x8F, 0x7B, 0x96) };
+            let (x, wd, ht) = (geo.x(arrow_right - 50.0), geo.s(61.0), geo.s(28.0));
+            let track = if on {
+                PINK
+            } else if picked {
+                (0xB9, 0xA6, 0xBE)
+            } else {
+                (0x8F, 0x7B, 0x96)
+            };
             c.capsule(x, mid - ht / 2.0, wd, ht, track);
             let r = ht / 2.0 - geo.s(3.0);
             let cx = if on { x + wd - ht / 2.0 } else { x + ht / 2.0 };
             c.disc(cx, mid, r, IVORY);
-            c.text_right(geo.x(855.0), mid, if on { yes_no.0 } else { yes_no.1 }, font, ink);
+            c.text_right(geo.x(arrow_right - 70.0), mid, if on { yes_no.0 } else { yes_no.1 }, font, ink);
         }
         Control::Choice => {
             // As Darner's: the value, its place in the list ("1 / 4"), then both arrows at the right.
             let left = geo.x(arrow_right - 36.0);
             let right = geo.x(arrow_right);
             let at = values.iter().position(|v| v == value);
-            let mut end = geo.x(855.0);
+            let mut end = geo.x(arrow_right - 70.0);
             if let (Some(i), true) = (at, values.len() > 1) {
                 let count = format!("{}  /  {}", i + 1, values.len());
                 c.text_right(end, mid, &count, font, ink);
@@ -1592,8 +2043,10 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
         }
     }
     scroll = scroll.clamp(0.0, (content_end - bottom).max(0.0));
-    let (lx0, lx1): (f32, f32) = (33.0, 970.0);
-    let arrow_right = 925.0;
+    let narrow = v.keys.is_some();
+    let (secs, mut moving) = (marquee_secs(), false);
+    let (lx0, lx1): (f32, f32) = (33.0, if narrow { 520.0 } else { 970.0 });
+    let arrow_right = if narrow { 480.0 } else { 925.0 };
     let yes_no = (t("menu.choice.on"), t("menu.choice.off"));
     let mut counter = (0, 0);
     for (i, (l, &(y0, y1))) in v.lines.iter().zip(&ys).enumerate() {
@@ -1620,14 +2073,14 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
                 if picked {
                     c.gradient(geo.x(lx0), geo.y(y0 + 2.0), geo.x(lx1), geo.y(y1 - 2.0), IVORY, LILAC);
                 } else {
-                    c.rect(geo.x(lx0), geo.y(y1) - line_t, geo.x(950.0), geo.y(y1), WHITE, 0.18, false);
+                    c.rect(geo.x(lx0), geo.y(y1) - line_t, geo.x(lx1 - 20.0), geo.y(y1), WHITE, 0.18, false);
                 }
                 if *pending {
                     c.disc(geo.x(lx0 + 7.0), mid, geo.s(3.5), PINK);
                 }
-                let label = c.fitted(label, label_font, geo.s(520.0));
-                c.text(geo.x(lx0 + 16.0), mid, &label, label_font, ink);
-                let label_end = geo.x(lx0 + 16.0) + c.width(&label, label_font);
+                let room = geo.s(if narrow { arrow_right - 46.0 - lx0 } else { 520.0 });
+                moving |= c.marquee(geo.x(lx0 + 16.0), mid, room, label, label_font, ink, secs, geo.s(60.0));
+                let label_end = geo.x(lx0 + 16.0) + c.width(label, label_font).min(room);
                 draw_control(&mut c, geo, *control, value, values, mid, arrow_right, picked, *dim, label_font, label_end, yes_no);
             }
         }
@@ -1644,7 +2097,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
     // More above or below: a thin light bar at the list's right, as long as the part shown.
     let total = content_end - top;
     if total > bottom - top + 0.5 {
-        let (bx0, bx1) = (geo.x(978.0), geo.x(985.0));
+        let (bx0, bx1) = (geo.x(lx1 + 8.0), geo.x(lx1 + 15.0));
         let shown = (bottom - top) / total;
         let t0 = top + (bottom - top) * (scroll / total);
         let t1 = (t0 + (bottom - top) * shown).min(bottom);
@@ -1655,31 +2108,35 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
     // then the text 39 a line.
     let (hx0, hx1): (f32, f32) = (1182.0, 1869.0);
     let mut hy = top;
-    c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
-    c.rect(geo.x(hx0), geo.y(hy + 63.0), geo.x(hx1), geo.y(hy + 63.0) + line_t, PINK, 0.9, true);
-    hy += 109.0;
     let step = 39.0;
-    for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
-        c.text(geo.x(hx0), geo.y(hy), &l, help_font, WHITE);
-        hy += step;
-    }
-    if v.options.len() > 1 {
-        hy += 18.0;
-        c.text(geo.x(hx0), geo.y(hy), &v.words.options, help_strong, WHITE);
-        hy += 40.0;
-        for (n, (o, current)) in v.options.iter().enumerate() {
-            if hy > 960.0 {
-                break;
+    if let Some(k) = &v.keys {
+        moving |= paint_keys(&mut c, geo, k, heading_font, label_font, line_t, secs);
+    } else {
+        c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
+        c.rect(geo.x(hx0), geo.y(hy + 63.0), geo.x(hx1), geo.y(hy + 63.0) + line_t, PINK, 0.9, true);
+        hy += 109.0;
+        for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
+            c.text(geo.x(hx0), geo.y(hy), &l, help_font, WHITE);
+            hy += step;
+        }
+        if v.options.len() > 1 {
+            hy += 18.0;
+            c.text(geo.x(hx0), geo.y(hy), &v.words.options, help_strong, WHITE);
+            hy += 40.0;
+            for (n, (o, current)) in v.options.iter().enumerate() {
+                if hy > 960.0 {
+                    break;
+                }
+                if v.choosing == Some(n) {
+                    c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx1), geo.y(hy + 19.0), WHITE, 0.25, true);
+                    c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx0 + 6.0), geo.y(hy + 19.0), PINK, 0.9, true);
+                }
+                c.text(geo.x(hx0 + 26.0), geo.y(hy), o, if *current { help_strong } else { help_font }, if *current { IVORY } else { WHITE });
+                hy += 38.0;
             }
-            if v.choosing == Some(n) {
-                c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx1), geo.y(hy + 19.0), WHITE, 0.25, true);
-                c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx0 + 6.0), geo.y(hy + 19.0), PINK, 0.9, true);
-            }
-            c.text(geo.x(hx0 + 26.0), geo.y(hy), o, if *current { help_strong } else { help_font }, if *current { IVORY } else { WHITE });
-            hy += 38.0;
         }
     }
-    if !v.notes.is_empty() {
+    if !v.notes.is_empty() && v.keys.is_none() {
         hy += 18.0;
         for note in &v.notes {
             // A line after a tab: plain help under the pink warning, in white.
@@ -1733,6 +2190,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
         right -= geo.s(36.0);
         foot_button(&mut c, geo, right, foot_mid, &v.words.yes, 'A', v.pad, foot_px);
     }
+    MARQUEE_ON.store(moving, std::sync::atomic::Ordering::Relaxed);
     Some((w, h, c.finish()))
 }
 
@@ -1764,6 +2222,16 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_slot_key_is_a_control_and_paints() {
+        for (_, key, ..) in SLOTS {
+            assert!(matches!(key, "" | "move") || mouse::CONTROLS.iter().any(|m| m.key == key), "{key}");
+        }
+        let slots = (0..18).map(|i| (action(0, 0, i).to_owned(), "K".to_owned())).collect();
+        let v = View { keys: Some(Keys { title: "A PIE".into(), slots, at: Some(1) }), ..sample(false) };
+        assert!(paint(&v, 1280, 720).is_some());
+    }
+
     fn sample(ask_reset: bool) -> View {
         let row = |label: &str, control| Line::Row {
             label: label.into(),
@@ -1784,6 +2252,7 @@ mod tests {
             help_text: "some help text that wraps".into(),
             options: vec![("a".into(), true), ("b".into(), false)],
             choosing: None,
+            keys: None,
             notes: vec!["note\tplain".into()],
             foot_note: Some("pending".into()),
             pad: false,
@@ -1817,8 +2286,33 @@ mod tests {
     #[test]
     #[ignore = "writes a picture; run with LARP_MENU_SHOT"]
     fn look_picture() {
-        let Some(path) = std::env::var_os("LARP_MENU_SHOT") else { return };
-        let (w, h, px) = paint(&sample(false), 1920, 1080).unwrap();
+        let Some(path) = std::env::var_os("LARP_MENU_SHOT") else {
+            return;
+        };
+        let row = |label: &str, value: &str, control| Line::Row {
+            label: label.into(),
+            value: value.into(),
+            values: SCHEMES.map(String::from).to_vec(),
+            control,
+            dim: false,
+            pending: false,
+        };
+        let mut lines = vec![
+            Line::Heading(t("look.section.keys_scheme").into()),
+            row("", t(SCHEMES[0]), Control::Choice),
+            Line::Heading(t("look.section.keys_preview").into()),
+        ];
+        lines.extend(CONTEXTS.iter().enumerate().map(|(i, c)| row(t(c), "", Control::Radio(i == 0))));
+        let slots = (0..18)
+            .map(|i| {
+                (
+                    action_words(action(0, 0, i)),
+                    ["V", "Q", "Z", "↑", "←", "↓", "→", "F", "W A S D", "ESC", "E", "C", "Y", "X", "B", "ENTER", "H", "RATÓN"][i].to_owned(),
+                )
+            })
+            .collect();
+        let v = View { lines, picked: 3, tab: 2, keys: Some(Keys { title: "A PIE".into(), slots, at: Some(1) }), ..sample(false) };
+        let (w, h, px) = paint(&v, 1920, 1080).unwrap();
         let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
         for p in px {
             ppm.extend_from_slice(&p[..3]);
