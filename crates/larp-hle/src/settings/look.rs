@@ -308,8 +308,8 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                     Item::Opt(o) if s.opts[o].env.is_none() => menu::change(s, o, None),
                     Item::Text => menu::set_value(s, "text", None),
                     Item::See => menu::set_see(s, menu::SEE_DEFAULT),
-                    // The preset row is an action, not a setting.
-                    Item::Start(i) if !super::extra::fixed(i) && super::extra::STARTS[i].key != "graphics_preset" => {
+                    // The preset row is an action and the panel shown is what F9 shows now, not settings.
+                    Item::Start(i) if !super::extra::fixed(i) && !matches!(super::extra::STARTS[i].key, "graphics_preset" | "panel_shown") => {
                         super::extra::set(s, i, super::extra::default_of(&super::extra::STARTS[i]));
                     }
                     Item::KeyboardDriving if mouse::keyboard_driving_wanted() => menu::set_keyboard_driving(s, false),
