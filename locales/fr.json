@@ -129,6 +129,7 @@
         "look.keys.scheme.classic": "Classic",
         "look.keys.scheme.default": "Default",
         "look.keys.scheme.left": "Left-handed",
+        "look.keys.several": "Ce bouton a plusieurs touches : modifiez chacune dans le menu classique ou controls.ini.",
         "look.lightbar.amber": "Ambre",
         "look.lightbar.blue": "Bleu",
         "look.lightbar.dynamic": "Dynamique (jeu)",

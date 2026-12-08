@@ -127,6 +127,7 @@
         "look.keys.scheme.classic": "Clásico",
         "look.keys.scheme.default": "Por defecto",
         "look.keys.scheme.left": "Para zurdos",
+        "look.keys.several": "Este botón tiene varias teclas: cambia cada una en el menú clásico o en controls.ini.",
         "look.lightbar.amber": "Ámbar",
         "look.lightbar.blue": "Azul",
         "look.lightbar.dynamic": "Dinámico (juego)",

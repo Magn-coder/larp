@@ -129,6 +129,7 @@
         "look.keys.scheme.classic": "Classic",
         "look.keys.scheme.default": "Default",
         "look.keys.scheme.left": "Left-handed",
+        "look.keys.several": "此按钮对应多个按键：请在经典菜单或 controls.ini 中逐一修改。",
         "look.lightbar.amber": "琥珀色",
         "look.lightbar.blue": "蓝色",
         "look.lightbar.dynamic": "动态（游戏）",

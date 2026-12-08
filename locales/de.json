@@ -129,6 +129,7 @@
         "look.keys.scheme.classic": "Classic",
         "look.keys.scheme.default": "Default",
         "look.keys.scheme.left": "Left-handed",
+        "look.keys.several": "Diese Taste hat mehrere Tasten: Ändere jede im klassischen Menü oder in controls.ini.",
         "look.lightbar.amber": "Bernstein",
         "look.lightbar.blue": "Blau",
         "look.lightbar.dynamic": "Dynamisch (Spiel)",

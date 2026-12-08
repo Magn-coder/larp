@@ -123,6 +123,7 @@
     "look.keys.scheme.classic": "Classic",
     "look.keys.scheme.default": "Default",
     "look.keys.scheme.left": "Left-handed",
+    "look.keys.several": "У этой кнопки несколько клавиш: измените каждую в классическом меню или в controls.ini.",
     "look.lightbar.amber": "Янтарный",
     "look.lightbar.blue": "Синий",
     "look.lightbar.dynamic": "Динамический (игра)",
