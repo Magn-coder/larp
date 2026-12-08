@@ -1444,17 +1444,21 @@ pub(crate) fn reset_control(control_key: &str) -> Result<PathBuf, String> {
         .iter()
         .find(|m| m.key == control_key)
         .ok_or_else(|| format!("unknown control: {control_key}"))?;
-    let preset = Profile::Classic.preset().iter().find(|p| p.0 == meta.key);
     mutate_and_save(|s| {
-        let names: Vec<&str> = meta.aliases.iter().copied().chain([meta.key]).collect();
-        s.entries.retain(|k, _| !names.contains(&k.as_str()));
-        s.raw_text = remove_ini_keys(&s.raw_text, &names);
-        if let Some(&(_, v)) = preset {
-            s.entries.insert(meta.key.to_owned(), v.to_owned());
-            s.raw_text = upsert_ini_key(&s.raw_text, meta.key, &[], v);
-        }
+        default_binding(&mut s.raw_text, &mut s.entries, meta);
         mark_custom(s);
     })
+}
+
+/// `meta`'s lines replaced by its Classic default, or dropped when it has none.
+fn default_binding(raw_text: &mut String, entries: &mut HashMap<String, String>, meta: &ControlMeta) {
+    let names: Vec<&str> = meta.aliases.iter().copied().chain([meta.key]).collect();
+    entries.retain(|k, _| !names.contains(&k.as_str()));
+    *raw_text = remove_ini_keys(raw_text, &names);
+    if let Some(&(_, v)) = Profile::Classic.preset().iter().find(|p| p.0 == meta.key) {
+        entries.insert(meta.key.to_owned(), v.to_owned());
+        *raw_text = upsert_ini_key(raw_text, meta.key, &[], v);
+    }
 }
 
 /// The key text of a control as the F10 Controls tab has it now, for the
@@ -3944,6 +3948,19 @@ mod tests {
             let name = vk_name(vk);
             assert_eq!(parse_vk(&name), Some(vk), "round-trip failed for {vk:#x} ({name})");
         }
+    }
+
+    #[test]
+    fn one_control_goes_back_to_its_default_alone() {
+        let mut text = "sprint = Ctrl
+jump = M
+".to_owned();
+        let mut entries = parse_ini_text(&text);
+        let meta = CONTROLS.iter().find(|m| m.key == "sprint").unwrap();
+        default_binding(&mut text, &mut entries, meta);
+        let classic = Profile::Classic.preset().iter().find(|p| p.0 == "sprint").map(|p| p.1);
+        assert_eq!(parse_ini_text(&text).get("sprint").map(String::as_str), classic);
+        assert_eq!(entries.get("jump").map(String::as_str), Some("M"));
     }
 
     #[test]

@@ -169,12 +169,50 @@ fn boxed(mark: &str) -> bool {
     matches!(mark, "L1" | "L2" | "R1" | "R2")
 }
 
-/// The keyboard's key text of `slot`.
-fn slot_key(slot: usize) -> String {
-    match SLOTS[slot].1 {
-        "" => t("look.section.mouse").to_uppercase(),
-        "move" => ["move_up", "move_left", "move_down", "move_right"].map(mouse::format_binding).join(" "),
-        key => mouse::format_binding(key).to_uppercase(),
+/// The `controls.ini` keys that work `slot` in preview `ctx`: at the wheel and in the pilot's seat some differ.
+fn slot_controls(ctx: usize, slot: usize, driving: bool, flying: bool) -> Vec<&'static str> {
+    let bound = |key| mouse::format_binding(key) != "(unbound)";
+    let one = match (ctx, slot) {
+        (3 | 5, 2) if driving => "move_down",
+        (3 | 5, 4) if driving && bound("radio_wheel") => "radio_wheel",
+        (3 | 5, 7) if driving => "horn",
+        (3 | 5, 8) if driving => return vec!["move_left", "move_right"],
+        (3 | 5, 11) if driving => "move_up",
+        (3 | 5, 13) if driving && bound("headlights") => "headlights",
+        (3 | 5, 15) if driving => "handbrake",
+        (4, 2) if flying => "flight_throttle_down",
+        (4, 7) if flying => "flight_gear",
+        (4, 8) if flying => return vec!["flight_pitch_down", "flight_roll_left", "flight_pitch_up", "flight_roll_right"],
+        (4, 10) if flying => "flight_fire",
+        (4, 11) if flying => "flight_throttle_up",
+        (4, 13) if flying => "flight_yaw_left",
+        (4, 14) if flying => "flight_yaw_right",
+        _ => match SLOTS[slot].1 {
+            "" => return Vec::new(),
+            "move" => return vec!["move_up", "move_left", "move_down", "move_right"],
+            key => key,
+        },
+    };
+    vec![one]
+}
+
+/// [`slot_controls`] with the controls as they are set now.
+fn controls_now(ctx: usize, slot: usize) -> Vec<&'static str> {
+    slot_controls(ctx, slot, mouse::keyboard_driving_wanted(), mouse::flight_keys_wanted())
+}
+
+/// The keyboard's key text of `slot`: of several controls, each one's first key; at the wheel Shift and Ctrl only lean.
+fn slot_key(ctx: usize, slot: usize) -> String {
+    match controls_now(ctx, slot)[..] {
+        [] => t("look.section.mouse").to_uppercase(),
+        [key] => match mouse::format_binding(key).to_uppercase() {
+            lean if matches!(ctx, 3 | 5) && mouse::keyboard_driving_wanted() && matches!(&*lean, "SHIFT" | "CTRL") => "—".into(),
+            text => text,
+        },
+        ref keys => {
+            let first = |k: &&str| mouse::format_binding(k).split(',').next().unwrap_or_default().to_uppercase();
+            keys.iter().map(first).collect::<Vec<_>>().join(" ")
+        }
     }
 }
 
@@ -477,7 +515,9 @@ pub(super) fn act_on(s: &mut State, act: u32) {
         }
         return;
     }
-    if let (Some(k), Some(&Item::Context(ctx))) = (s.menu.look.keys_at, list.get(at)) {
+    if let (Some(k), Some(&Item::Context(ctx))) = (s.menu.look.keys_at, list.get(at))
+        && act & (PREV_PAGE | NEXT_PAGE) == 0
+    {
         let sc = scheme(s);
         if act & (UP | DOWN) != 0 {
             s.menu.look.keys_at = Some(next_slot(sc, ctx, k, if act & UP != 0 { -1 } else { 1 }));
@@ -485,16 +525,12 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             let other = (k + 9) % 18;
             s.menu.look.keys_at = Some(if action(sc, ctx, other).is_empty() { next_slot(sc, ctx, other, 1) } else { other });
         } else if act & CONFIRM != 0
-            && let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == SLOTS[k].1)
+            && let [key] = controls_now(ctx, k)[..]
+            && let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == key)
         {
             menu::start_rebind(s, c);
         } else if act & RESET != 0 {
-            let keys: &[&str] = match SLOTS[k].1 {
-                "move" => &["move_up", "move_left", "move_down", "move_right"],
-                "" => &[],
-                ref one => std::slice::from_ref(one),
-            };
-            s.menu.note = keys.iter().filter_map(|key| mouse::reset_control(key).err()).next();
+            s.menu.note = controls_now(ctx, k).iter().filter_map(|key| mouse::reset_control(key).err()).next();
         } else if act & RESET_ALL != 0 {
             s.menu.look.ask_reset = true;
         } else if act & BACK != 0 {
@@ -1083,7 +1119,7 @@ fn view(s: &State) -> View {
             );
             Keys {
                 title: upper(t(CONTEXTS[ctx]), chinese),
-                slots: (0..18).map(|i| (action_words(action(sc, ctx, i)), slot_key(i))).collect(),
+                slots: (0..18).map(|i| (action_words(action(sc, ctx, i)), slot_key(ctx, i))).collect(),
                 at: s.menu.look.keys_at,
             }
         }),
@@ -2120,9 +2156,14 @@ mod tests {
 
     #[test]
     fn every_slot_key_is_a_control_and_paints() {
-        for (_, key, ..) in SLOTS {
-            assert!(matches!(key, "" | "move") || mouse::CONTROLS.iter().any(|m| m.key == key), "{key}");
+        // Slots 4 and 13 at the wheel look at the bindings; their other keys are in the list below.
+        let slots = (0..8).flat_map(|c| (0..18).map(move |i| (c, i))).filter(|&(c, i)| !matches!((c, i), (3 | 5, 4 | 13)));
+        let keys = slots.flat_map(|(c, i)| slot_controls(c, i, true, true)).chain(["radio_wheel", "headlights"]);
+        for key in keys {
+            assert!(mouse::CONTROLS.iter().any(|m| m.key == key), "{key}");
         }
+        assert_eq!(slot_controls(3, 11, true, false), ["move_up"]);
+        assert_eq!(slot_controls(3, 11, false, false), ["shoot_key"]);
         let slots = (0..18).map(|i| (action(0, 0, i).to_owned(), "K".to_owned())).collect();
         let v = View { keys: Some(Keys { title: "A PIE".into(), slots, at: Some(1) }), ..sample(false) };
         assert!(paint(&v, 1280, 720).is_some());
