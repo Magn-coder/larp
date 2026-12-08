@@ -206,6 +206,7 @@ fn slot_key(ctx: usize, slot: usize) -> String {
     match controls_now(ctx, slot)[..] {
         [] => t("look.section.mouse").to_uppercase(),
         [key] => match mouse::format_binding(key).to_uppercase() {
+            none if none == "(UNBOUND)" => "—".into(),
             lean if matches!(ctx, 3 | 5) && mouse::keyboard_driving_wanted() && matches!(&*lean, "SHIFT" | "CTRL") => "—".into(),
             text => text,
         },
