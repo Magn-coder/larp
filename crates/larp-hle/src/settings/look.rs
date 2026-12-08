@@ -525,16 +525,11 @@ pub(super) fn act_on(s: &mut State, act: u32) {
         } else if act & (LEFT | RIGHT) != 0 {
             let other = (k + 9) % 18;
             s.menu.look.keys_at = Some(if action(sc, ctx, other).is_empty() { next_slot(sc, ctx, other, 1) } else { other });
-        } else if act & CONFIRM != 0 {
-            match controls_now(ctx, k)[..] {
-                [] => {}
-                [key] => {
-                    if let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == key) {
-                        menu::start_rebind(s, c);
-                    }
-                }
-                _ => s.menu.note = Some(t("look.keys.several").to_owned()),
-            }
+        } else if act & CONFIRM != 0
+            && let [key] = controls_now(ctx, k)[..]
+            && let Some(c) = mouse::CONTROLS.iter().position(|m| m.key == key)
+        {
+            menu::start_rebind(s, c);
         } else if act & RESET != 0 {
             s.menu.note = controls_now(ctx, k).iter().filter_map(|key| mouse::reset_control(key).err()).next();
         } else if act & RESET_ALL != 0 {
@@ -2158,27 +2153,6 @@ mod tests {
                 .iter()
                 .any(|(_, items)| items.contains(&"*keyboard_driving"))
         );
-    }
-
-    #[test]
-    fn enter_on_a_slot_with_several_controls_says_so() {
-        let mut s = State {
-            path: std::path::PathBuf::new(),
-            file: super::super::file::File::parse(""),
-            opts: vec![],
-            menu: Default::default(),
-            manager: None,
-            live: false,
-            applied: false,
-        };
-        let tabs = tabs(&s);
-        let tab = tabs.iter().position(|t| t.name == "look.tab.keys").unwrap();
-        s.menu.look.tab = tab;
-        s.menu.look.row = vec![0; tabs.len()];
-        s.menu.look.row[tab] = rows(&tabs[tab]).iter().position(|i| *i == Item::Context(0)).unwrap();
-        s.menu.look.keys_at = SLOTS.iter().position(|slot| slot.1 == "move");
-        act_on(&mut s, CONFIRM);
-        assert_eq!(s.menu.note.as_deref(), Some(t("look.keys.several")));
     }
 
     #[test]
