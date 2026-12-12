@@ -406,20 +406,16 @@ impl Recorder {
     }
 
     fn rate_snapshot(&self, rates: &Rates, height: u32) -> Snapshot {
-        let (times, _, amd, streamline) = super::perf::generation();
+        let (times, _, amd) = super::perf::generation();
         SHOWN.store(times.max(1), Ordering::Relaxed);
-        OWN_PRESENTS.store(times > 1 && !streamline, Ordering::Relaxed);
+        OWN_PRESENTS.store(times > 1, Ordering::Relaxed);
         let Rates { title, screen, .. } = *rates;
         Snapshot {
             fps: title,
             frame_ms: if title > 0.0 { 1000.0 / title } else { 0.0 },
             generation: (times, amd),
-            // (Through Streamline our presents are the title's: the generated ones are its own.)
-            screen_fps: match (times > 1, streamline) {
-                (true, true) => title * f64::from(times),
-                (true, false) => screen,
-                (false, _) => title,
-            },
+            // `PRESENTS` tracks both NGX and Streamline actually presented generated frames.
+            screen_fps: if times > 1 { screen } else { title },
             height,
             ..Default::default()
         }

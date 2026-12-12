@@ -164,6 +164,38 @@ pub(crate) fn presented() {
     PRESENTS.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Additional swap chain presents made by a frame generator (such as
+/// Streamline DLSS-G) on top of the title's own present.
+pub(crate) fn presented_more(count: u64) {
+    add_generated(&PRESENTS, count);
+}
+
+fn add_generated(counter: &AtomicU64, count: u64) {
+    if count > 0 {
+        counter.fetch_add(count, Ordering::Relaxed);
+    }
+}
+
+/// The presents counted so far.
+#[cfg(test)]
+pub(crate) fn presents() -> u64 {
+    PRESENTS.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presented_more_tracks_generated_swapchain_presents() {
+        let counter = AtomicU64::new(1);
+        add_generated(&counter, 0);
+        assert_eq!(counter.load(Ordering::Relaxed), 1);
+        add_generated(&counter, 2);
+        assert_eq!(counter.load(Ordering::Relaxed), 1 + 2);
+    }
+}
+
 /// The frame line's figures of its last second, as f32 bits (NaN before
 /// the first): the card's busy share in percent (NaN too while it is not
 /// known), and the megabytes of title memory a frame copied.
@@ -228,17 +260,16 @@ pub(super) fn copied() -> f32 {
     if v.is_finite() { v } else { 0.0 }
 }
 
-/// Frame generation now: frames shown for each of the title's (0: off), its name, whether it is
-/// AMD's (one added to each), and whether Streamline presents the generated frames (our presents
-/// then count only the title's).
-pub(super) fn generation() -> (u32, &'static str, bool, bool) {
+/// Frame generation now: frames shown for each of the title's (0: off), its name, and whether it
+/// is AMD's (one added to each).
+pub(super) fn generation() -> (u32, &'static str, bool) {
     if crate::slfg::live() {
         let n = crate::slfg::shown_per_frame();
-        return if n > 1 { (n, "DLSS", false, true) } else { (0, "", false, true) };
+        return if n > 1 { (n, "DLSS", false) } else { (0, "", false) };
     }
     match crate::dlssfg::running() {
-        Some(g) => (crate::dlssfg::generated_each() + 1, g.name(), matches!(g, crate::dlssfg::Generator::Fsr | crate::dlssfg::Generator::Ditto), false),
-        None => (0, "", false, false),
+        Some(g) => (crate::dlssfg::generated_each() + 1, g.name(), matches!(g, crate::dlssfg::Generator::Fsr | crate::dlssfg::Generator::Ditto)),
+        None => (0, "", false),
     }
 }
 
